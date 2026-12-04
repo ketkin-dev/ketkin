@@ -1,0 +1,20 @@
+{
+  "name": "ket-kin-server",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "description": "Backend xác thực Telegram initData + lưu vault/blob đã mã hóa theo telegram_id. Không bao giờ thấy plaintext, mật khẩu, seed hay DEK.",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

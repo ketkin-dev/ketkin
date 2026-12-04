@@ -1,0 +1,23 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/local/bin/chromium', headless: 'new', args: ['--no-sandbox','--disable-dev-shm-usage'] });
+const p = await b.newPage();
+p.on('pageerror', e => console.log('PAGEERROR', e.message));
+p.on('console', m => console.log('CONSOLE', m.type(), m.text().slice(0,300)));
+await p.setViewport({ width: 430, height: 932, deviceScaleFactor: 2, isMobile: true });
+await p.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle2' });
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+const clickText = t => p.evaluate(x => { const el=[...document.querySelectorAll('button')].find(bb=>bb.textContent.trim().includes(x)); if(!el) throw new Error('no '+x); el.click(); }, t);
+const has = t => p.waitForFunction(x=>document.body.textContent.includes(x), {}, t);
+await has('Mở két');
+console.log('queue in db before unlock:', await p.evaluate(async () => new Promise(res => {
+  const r = indexedDB.open('ketkin.drafts.v1');
+  r.onsuccess = () => { const db = r.result; console.log('stores', [...db.objectStoreNames]); const t = db.transaction('queue','readonly'); const g = t.objectStore('queue').get('pending'); g.onsuccess = () => res(JSON.stringify(g.result)); g.onerror = () => res('ERR'); };
+  r.onerror = () => res('OPENERR ' + r.error);
+})));
+const pw = await p.$$('input[type=password]');
+await pw[0].type('matkhau123');
+await clickText('Mở két');
+await wait(2500);
+console.log('--- body ---');
+console.log((await p.evaluate(()=>document.body.innerText)).slice(0,700));
+await b.close();

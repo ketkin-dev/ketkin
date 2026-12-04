@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+*.log
+output/
+
+# bản build: ai cũng tự dựng lại được từ mã nguồn (release/ thì commit — đó là danh sách mã băm công bố)
+dist/
+
+# bí mật và dữ liệu thật — KHÔNG BAO GIỜ đưa lên kho mã công khai
+.env
+.env.*
+!.env.example
+server/data/
+*.pem
+*.key
+*.jks
+*.keystore

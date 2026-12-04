@@ -1,0 +1,317 @@
+<!doctype html>
+<!--
+  KetKin — trang kiểm tra bản phát hành (độc lập).
+  Một file duy nhất, không tải script/style/font nào từ ngoài; chỉ gọi tới những địa chỉ bạn
+  tự nhập. Lưu file này về máy rồi mở trực tiếp, hoặc đặt ở một host KHÁC host của app.
+  Đừng dùng bản trang này do chính máy chủ app phát: máy chủ bị ép thì trang kiểm tra cũng bị sửa.
+-->
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>KetKin — kiểm tra bản phát hành</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f14;
+        --card: #121821;
+        --line: #1f2a36;
+        --text: #e6edf3;
+        --dim: #8b98a5;
+        --ok: #3fb950;
+        --bad: #f85149;
+        --warn: #d29922;
+        --accent: #58a6ff;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      main { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
+      h1 { font-size: 1.35rem; margin: 0 0 6px; }
+      h2 { font-size: 0.95rem; margin: 0 0 10px; }
+      .lead { color: var(--dim); margin: 0 0 22px; font-size: 0.9rem; }
+      section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+      label { display: block; font-size: 0.8rem; color: var(--dim); margin: 10px 0 4px; }
+      input[type='text'], input[type='url'], textarea {
+        width: 100%;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 9px 10px;
+        font: 0.85rem ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      }
+      textarea { min-height: 70px; resize: vertical; }
+      input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+      .or { text-align: center; color: var(--dim); font-size: 0.75rem; margin: 8px 0 0; }
+      .modes { display: flex; gap: 8px; flex-wrap: wrap; }
+      .modes label { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 0.85rem;
+        border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+      .modes input:checked + span { color: var(--accent); }
+      .hint { color: var(--dim); font-size: 0.78rem; margin: 6px 0 0; }
+      button {
+        width: 100%;
+        background: var(--accent);
+        color: #04111f;
+        border: 0;
+        border-radius: 10px;
+        padding: 12px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.5; cursor: wait; }
+      #summary { margin-top: 16px; padding: 14px 16px; border-radius: 12px; font-weight: 600; display: none; }
+      #summary.ok { display: block; background: rgba(63, 185, 80, 0.12); border: 1px solid var(--ok); color: var(--ok); }
+      #summary.bad { display: block; background: rgba(248, 81, 73, 0.12); border: 1px solid var(--bad); color: var(--bad); }
+      #summary small { display: block; font-weight: 400; color: var(--text); margin-top: 4px; word-break: break-all; }
+      #log { list-style: none; padding: 0; margin: 12px 0 0; font-size: 0.82rem; }
+      #log li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); word-break: break-all; }
+      #log .tag { font-weight: 700; font-size: 0.72rem; }
+      #log .ok .tag { color: var(--ok); }
+      #log .bad .tag { color: var(--bad); }
+      #log .note .tag { color: var(--warn); }
+      #log li.ok:not(.always) { display: none; }
+      #log.all li.ok { display: grid; }
+      .toggle { background: none; color: var(--accent); width: auto; padding: 6px 0; font-weight: 500; font-size: 0.8rem; }
+      details { color: var(--dim); font-size: 0.82rem; margin-top: 18px; }
+      details summary { cursor: pointer; color: var(--text); }
+      details li { margin: 4px 0; }
+      code { font: 0.8rem ui-monospace, Consolas, monospace; color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Kiểm tra bản phát hành KetKin</h1>
+      <p class="lead">
+        So từng file mà app đang phát với danh sách mã băm đã công bố. Mọi phép tính chạy ngay trong trình duyệt
+        này; trang không gửi gì đi ngoài việc tải những địa chỉ bạn nhập.
+      </p>
+
+      <section>
+        <h2>1. Danh sách mã băm đã công bố</h2>
+        <label for="mfile">File <code>release-manifest.json</code> (lấy từ nơi công bố, không lấy từ máy chủ app)</label>
+        <input id="mfile" type="file" accept=".json,application/json" />
+        <p class="or">hoặc địa chỉ</p>
+        <input id="murl" type="url" placeholder="https://…/release-manifest.json" />
+        <p class="or">hoặc dán nội dung</p>
+        <textarea id="mtext" placeholder='{"format":"ketkin-release/1", …}'></textarea>
+        <label for="root">Root hash đã công bố (nên có — so với một nguồn thứ hai)</label>
+        <input id="root" type="text" placeholder="64 ký tự hex" autocomplete="off" spellcheck="false" />
+      </section>
+
+      <section>
+        <h2>2. Kiểm tra cái gì</h2>
+        <div class="modes">
+          <label><input type="radio" name="mode" value="url" checked /><span>App đang chạy</span></label>
+          <label><input type="radio" name="mode" value="dir" /><span>Thư mục build trên máy</span></label>
+        </div>
+        <div id="m-url">
+          <label for="appurl">Địa chỉ app</label>
+          <input id="appurl" type="url" placeholder="https://app.example.com/" />
+          <p class="hint">Host của app phải cho phép tải chéo nguồn (header <code>Access-Control-Allow-Origin: *</code> cho file tĩnh — xem RELEASE.md).</p>
+        </div>
+        <div id="m-dir" hidden>
+          <label for="dir">Chọn thư mục <code>dist</code> bạn tự build lại từ mã nguồn</label>
+          <input id="dir" type="file" webkitdirectory multiple />
+        </div>
+      </section>
+
+      <button id="run">Kiểm tra</button>
+
+      <div id="summary"></div>
+      <button id="showall" class="toggle" hidden>Hiện cả các file khớp</button>
+      <ul id="log"></ul>
+
+      <details>
+        <summary>Trang này chứng minh được gì, và không chứng minh được gì</summary>
+        <ul>
+          <li>Chứng minh: file mà địa chỉ trên trả cho <b>lần tải này, từ máy này</b> giống hệt bản đã công bố.</li>
+          <li>index.html có <code>integrity</code> cho JS/CSS: trình duyệt từ chối chạy JS/CSS bị sửa, nên index.html đúng là toàn bộ mã chạy đúng.</li>
+          <li>Không chứng minh: máy chủ không phát bản khác cho <b>người khác</b>. Vì vậy host tĩnh không được có cookie hay đăng nhập — để nó không biết ai đang tải — và càng nhiều người kiểm tra từ nhiều nơi càng tốt.</li>
+          <li>Không chứng minh: mã nguồn đã công bố là an toàn. Việc đó cần đọc mã và tự build lại (chế độ “Thư mục build”) để so root.</li>
+          <li>Kiểm tra mã băm của chính file này với giá trị công bố trước khi tin nó.</li>
+        </ul>
+      </details>
+    </main>
+
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const enc = new TextEncoder();
+      const HEX64 = /^[0-9a-f]{64}$/;
+      const byteOrder = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+      const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+      const sha256 = async (data) => hex(await crypto.subtle.digest('SHA-256', data));
+      const get = (url) => fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'follow' });
+
+      let failed = 0;
+      let matched = 0;
+      function row(kind, text, always) {
+        const li = document.createElement('li');
+        li.className = kind + (always ? ' always' : '');
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = kind === 'ok' ? 'ĐÚNG' : kind === 'bad' ? 'SAI' : 'LƯU Ý';
+        const msg = document.createElement('span');
+        msg.textContent = text; // dữ liệu từ manifest/máy chủ: chỉ dùng textContent
+        li.append(tag, msg);
+        $('log').append(li);
+      }
+      const ok = (t, always) => (always ? row('ok', t, true) : (matched++, row('ok', t)));
+      const bad = (t) => (failed++, row('bad', t));
+      const note = (t) => row('note', t);
+
+      document.querySelectorAll('input[name=mode]').forEach((r) =>
+        r.addEventListener('change', () => {
+          if (!r.checked) return;
+          $('m-url').hidden = r.value !== 'url';
+          $('m-dir').hidden = r.value !== 'dir';
+        })
+      );
+      $('showall').addEventListener('click', () => {
+        const all = $('log').classList.toggle('all');
+        $('showall').textContent = all ? 'Chỉ hiện chỗ sai / lưu ý' : 'Hiện cả các file khớp';
+      });
+
+      async function loadManifest() {
+        let text;
+        const file = $('mfile').files[0];
+        const url = $('murl').value.trim();
+        if (file) text = await file.text();
+        else if (url) text = await (await get(url)).text();
+        else if ($('mtext').value.trim()) text = $('mtext').value;
+        else throw new Error('Chưa có danh sách mã băm (bước 1).');
+        const m = JSON.parse(text.replace(/^\uFEFF/, '')); // bỏ BOM nếu có
+        if (m.format !== 'ketkin-release/1' || !Array.isArray(m.files)) throw new Error('Không phải manifest ketkin-release/1.');
+        return m;
+      }
+
+      async function checkManifest(m) {
+        const paths = m.files.map((f) => f.path);
+        const sorted = [...paths].sort(byteOrder);
+        const shapeOk =
+          m.files.every((f) => typeof f.path === 'string' && HEX64.test(f.sha256) && Number.isInteger(f.bytes)) &&
+          paths.every((p, i) => p === sorted[i] && p !== sorted[i - 1] && !p.startsWith('/') && !p.split('/').includes('..'));
+        if (!shapeOk) bad('Manifest sai định dạng (đường dẫn trùng/không theo thứ tự/có "..", hoặc mã băm không hợp lệ).');
+        // tự tính lại root từ danh sách file — không tin trường root có sẵn
+        const root = await sha256(enc.encode(m.files.map((f) => `${f.sha256}  ${f.path}\n`).join('')));
+        if (root === m.root) ok('Root trong manifest khớp danh sách file.', true);
+        else bad('Root trong manifest KHÔNG khớp danh sách file.');
+        const want = $('root').value.trim().toLowerCase();
+        if (want) {
+          if (want === root) ok('Root khớp giá trị đã công bố bạn nhập.', true);
+          else bad('Root KHÔNG khớp giá trị đã công bố bạn nhập.');
+        } else note('Chưa nhập root đã công bố: hãy tự so root bên dưới với nơi công bố độc lập.');
+        return root;
+      }
+
+      async function checkUrl(m) {
+        const raw = $('appurl').value.trim();
+        if (!raw) throw new Error('Chưa nhập địa chỉ app.');
+        const base = new URL(raw);
+        if (!base.pathname.endsWith('/')) base.pathname += '/';
+        if (base.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) {
+          bad('Địa chỉ không phải https — ai đứng giữa cũng sửa được file.');
+        }
+        const idx = m.files.find((f) => f.path === 'index.html');
+        try {
+          const res = await get(base);
+          const buf = await res.arrayBuffer();
+          if (!idx) bad('Manifest không có index.html.');
+          else if ((await sha256(buf)) === idx.sha256) ok('Trang mở app (/) = index.html đã công bố.', true);
+          else bad(`Trang mở app (/) KHÁC index.html đã công bố (HTTP ${res.status}, ${buf.byteLength} byte).`);
+        } catch (e) {
+          bad(`Không tải được ${base.href} — host có cho phép tải chéo nguồn không? (${e.message})`);
+          return;
+        }
+        const queue = [...m.files];
+        await Promise.all(
+          Array.from({ length: 6 }, async () => {
+            for (let f; (f = queue.shift()); ) {
+              try {
+                const res = await get(new URL(f.path, base));
+                const buf = await res.arrayBuffer();
+                if (!res.ok) bad(`${f.path}: HTTP ${res.status}`);
+                else if ((await sha256(buf)) === f.sha256 && buf.byteLength === f.bytes) ok(f.path);
+                else bad(`${f.path}: mã băm khác (${buf.byteLength} byte, mong đợi ${f.bytes}).`);
+              } catch (e) {
+                bad(`${f.path}: không tải được (${e.message}).`);
+              }
+            }
+          })
+        );
+        note('Chỉ chứng minh được những gì máy chủ trả cho lần tải này từ máy này.');
+      }
+
+      async function checkDir(m) {
+        const picked = [...$('dir').files];
+        if (!picked.length) throw new Error('Chưa chọn thư mục build.');
+        const want = new Map(m.files.map((f) => [f.path, f]));
+        // webkitRelativePath = "dist/assets/x.js" → bỏ tên thư mục gốc
+        const onDisk = picked
+          .map((file) => ({ file, path: file.webkitRelativePath.split('/').slice(1).join('/') }))
+          .sort((a, b) => byteOrder(a.path, b.path));
+        for (const { file, path } of onDisk) {
+          const f = want.get(path);
+          if (!f) {
+            bad(`${path}: có trong thư mục nhưng KHÔNG có trong manifest.`);
+            continue;
+          }
+          want.delete(path);
+          const buf = await file.arrayBuffer();
+          if ((await sha256(buf)) === f.sha256 && buf.byteLength === f.bytes) ok(path);
+          else bad(`${path}: mã băm khác (${buf.byteLength} byte, mong đợi ${f.bytes}).`);
+        }
+        for (const p of want.keys()) bad(`${p}: thiếu trong thư mục.`);
+      }
+
+      $('run').addEventListener('click', async () => {
+        const btn = $('run');
+        const sum = $('summary');
+        btn.disabled = true;
+        btn.textContent = 'Đang kiểm tra…';
+        $('log').replaceChildren();
+        $('log').classList.remove('all');
+        $('showall').hidden = true;
+        sum.className = '';
+        failed = 0;
+        matched = 0;
+        let root = '';
+        let m;
+        try {
+          m = await loadManifest();
+          root = await checkManifest(m);
+          const mode = document.querySelector('input[name=mode]:checked').value;
+          if (mode === 'url') await checkUrl(m);
+          else await checkDir(m);
+        } catch (e) {
+          bad(e.message);
+        }
+        const total = m ? m.files.length : 0;
+        sum.className = failed ? 'bad' : 'ok';
+        sum.textContent = failed
+          ? `${failed} chỗ SAI — đây KHÔNG phải bản đã công bố.`
+          : `Khớp hoàn toàn: ${matched}/${total} file đúng mã băm.`;
+        if (m) {
+          const small = document.createElement('small');
+          small.textContent = `Phiên bản ${m.version}${m.commit ? ' · commit ' + m.commit : ''} · ${matched}/${total} file khớp · root ${root}`;
+          sum.append(small);
+        }
+        $('showall').hidden = matched === 0;
+        $('showall').textContent = 'Hiện cả các file khớp';
+        btn.disabled = false;
+        btn.textContent = 'Kiểm tra';
+      });
+    </script>
+  </body>
+</html>

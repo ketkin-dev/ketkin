@@ -1,0 +1,52 @@
+import express from 'express';
+import cors from 'cors';
+import { config } from './config.js';
+import authRoutes from './routes/auth.js';
+import vaultRoutes from './routes/vault.js';
+import blobRoutes from './routes/blobs.js';
+import { sweepTrash } from './blobStore.js';
+
+const app = express();
+app.disable('x-powered-by');
+
+// Chạy sau nginx/Cloudflare thì bật TRUST_PROXY=1 để rate-limit đọc đúng IP khách,
+// không phải IP của proxy (không thì mọi request trông như từ 1 IP, rate-limit vô nghĩa).
+if (config.trustProxy) app.set('trust proxy', 1);
+
+app.use(
+  cors({
+    origin: config.allowedOrigin, // CHỈ domain Mini App thật — không để "*"
+    methods: ['GET', 'PUT', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Telegram-Init-Data'],
+    maxAge: 86400,
+  })
+);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+app.use('/api/auth', authRoutes);
+app.use('/api/vault', vaultRoutes);
+app.use('/api/blobs', blobRoutes);
+
+app.use((req, res) => res.status(404).json({ error: 'not found' }));
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (!res.headersSent) res.status(500).json({ error: 'internal error' });
+});
+
+// dọn thùng rác blob quá hạn: 1 lần lúc khởi động, sau đó mỗi giờ
+const sweep = () => sweepTrash().catch((e) => console.error('sweepTrash', e));
+sweep();
+setInterval(sweep, 3600_000).unref();
+
+app.listen(config.port, () => {
+  console.log(`Két Kín backend đang chạy ở cổng ${config.port}`);
+});

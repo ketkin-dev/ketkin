@@ -1,0 +1,133 @@
+import express from 'express';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import { requireAuth } from '../session.js';
+import { isValidBlobId, blobPath, ensureUserDir, dirSize, deleteBlob } from '../blobStore.js';
+import { config } from '../config.js';
+import { rateLimit } from '../rateLimit.js';
+
+const router = express.Router();
+router.use(requireAuth);
+
+/**
+ * PUT /api/blobs/:blobId — ghi thẳng body (binary) xuống đĩa bằng stream, KHÔNG dùng
+ * express.json()/express.raw() ở route này — nếu dùng sẽ ép Express đọc hết request
+ * vào RAM trước, với file tới 300MB thì vài request đồng thời là tốn hết bộ nhớ server.
+ * Pipe trực tiếp req -> file tmp -> link, chặn sớm nếu vượt MAX_BLOB_BYTES.
+ *
+ * Blob là BẤT BIẾN: blobId đã tồn tại thì trả 409, không ghi đè. Client luôn tạo
+ * blobId mới cho mỗi phiên bản file (id.v1, id.v2…), nên ghi đè chỉ có thể là phá
+ * hoại (token bị lộ ghi rác đè lên file thật). 409 khi client gửi lại cùng blob sau
+ * khi đã lưu thành công thì coi như đã có — nội dung vẫn được GCM kiểm khi đọc.
+ */
+router.put('/:blobId', rateLimit({ windowMs: 60_000, max: 40 }), async (req, res) => {
+  const { blobId } = req.params;
+  if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
+
+  const telegramId = req.auth.telegramId;
+  let dir;
+  try {
+    dir = await ensureUserDir(telegramId);
+  } catch {
+    return res.status(500).json({ error: 'khong tao duoc thu muc luu' });
+  }
+
+  const dest = blobPath(telegramId, blobId);
+  const tmp = `${dest}.${process.pid}.${Date.now()}.tmp`;
+  if (fs.existsSync(dest)) return res.status(409).json({ error: 'blob da ton tai' });
+
+  const declaredLen = Number(req.headers['content-length'] || 0);
+  if (declaredLen > config.maxBlobBytes) {
+    return res.status(413).json({ error: 'file vuot gioi han 1 file' });
+  }
+  const usedBefore = await dirSize(dir);
+  if (usedBefore + declaredLen > config.maxVaultBytesPerUser) {
+    return res.status(507).json({ error: 'vuot han muc luu tru' });
+  }
+
+  let total = 0;
+  let aborted = false;
+  let responded = false;
+  const finishOnce = (status, body) => {
+    if (responded) return;
+    responded = true;
+    res.status(status).json(body);
+  };
+
+  const ws = fs.createWriteStream(tmp);
+
+  req.on('data', (chunk) => {
+    total += chunk.length;
+    if (total > config.maxBlobBytes) {
+      aborted = true;
+      ws.destroy();
+      req.destroy();
+    }
+  });
+
+  req.on('aborted', () => {
+    aborted = true;
+    ws.destroy();
+  });
+
+  ws.on('error', async () => {
+    await fsp.unlink(tmp).catch(() => {});
+    finishOnce(500, { error: 'ghi file loi' });
+  });
+
+  ws.on('finish', async () => {
+    if (aborted) {
+      await fsp.unlink(tmp).catch(() => {});
+      return finishOnce(413, { error: 'file vuot gioi han' });
+    }
+    try {
+      // link() báo EEXIST nếu dest đã có — không bao giờ ghi đè, kể cả 2 request đua nhau
+      await fsp.link(tmp, dest);
+    } catch (e) {
+      await fsp.unlink(tmp).catch(() => {});
+      if (e.code === 'EEXIST') return finishOnce(409, { error: 'blob da ton tai' });
+      return finishOnce(500, { error: 'khong luu duoc file' });
+    }
+    await fsp.unlink(tmp).catch(() => {});
+    // kiểm lại hạn mức sau khi ghi thật (phòng Content-Length thiếu/sai)
+    const usedAfter = await dirSize(dir);
+    if (usedAfter > config.maxVaultBytesPerUser) {
+      await fsp.unlink(dest).catch(() => {});
+      return finishOnce(507, { error: 'vuot han muc luu tru' });
+    }
+    finishOnce(200, { ok: true, size: total });
+  });
+
+  req.pipe(ws);
+});
+
+router.get('/:blobId', rateLimit({ windowMs: 60_000, max: 120 }), (req, res) => {
+  const { blobId } = req.params;
+  if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
+
+  const dest = blobPath(req.auth.telegramId, blobId);
+  fs.stat(dest, (err, st) => {
+    if (err) return res.status(404).json({ error: 'khong tim thay' });
+    res.setHeader('Content-Length', String(st.size));
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Cache-Control', 'no-store');
+    const rs = fs.createReadStream(dest);
+    rs.on('error', () => {
+      if (!res.headersSent) res.status(500).end();
+    });
+    rs.pipe(res);
+  });
+});
+
+router.delete('/:blobId', rateLimit({ windowMs: 60_000, max: 60 }), async (req, res, next) => {
+  const { blobId } = req.params;
+  if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
+  try {
+    await deleteBlob(req.auth.telegramId, blobId);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+export default router;
