@@ -16,6 +16,7 @@ import {
   ChevronRight,
   CheckSquare,
   Clock,
+  CodeXml,
   Copy,
   Download,
   Eye,
@@ -47,6 +48,7 @@ import {
   X,
 } from 'lucide-react';
 import * as V from '../lib/vaultStore';
+import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import * as D from '../lib/draftStore';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail';
@@ -4314,6 +4316,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           >
             <Server size={12} /> {showServer ? t('Ẩn góc nhìn server', 'Hide server view') : t('Xem góc nhìn server', 'View server-side data')}
           </button>
+
+          {/* AGPL-3.0 §13: người dùng phải được chỉ tới mã nguồn — hiện ở mọi màn, kể cả màn mở két */}
+          <a
+            href={SOURCE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mx-auto mt-2 flex w-fit items-center gap-1.5 text-[0.66rem] text-text-dark/80 underline decoration-line underline-offset-4 transition hover:text-text-light"
+          >
+            <CodeXml size={12} />
+            {t(`Mã nguồn mở (${LICENSE_NAME}) — ai cũng kiểm tra được`, `Open source (${LICENSE_NAME}) — anyone can check it`)}
+          </a>
 
           <p className="mt-3 hidden text-center text-[0.7rem] text-text-dark/70 lg:block">
             {t(

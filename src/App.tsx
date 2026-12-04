@@ -18,6 +18,7 @@ import { Section } from './components/layout/Section';
 import InitDataDemo from './components/InitDataDemo';
 import VaultDemo from './components/VaultDemo';
 import AppProto from './components/AppProto';
+import { LICENSE_NAME, SOURCE_URL } from './lib/project';
 
 function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
   return (
@@ -438,6 +439,14 @@ store:
         <div className="mx-auto flex w-full max-w-[var(--container-max)] flex-col gap-2 py-7 text-[0.74rem] text-text-dark sm:flex-row sm:items-center sm:justify-between">
           <span className="mono">{t('KETKIN · demo mã hóa phía client', 'KETKIN · client-side encryption demo')}</span>
           <span>{t('Chạy hoàn toàn trong trình duyệt. Không có dữ liệu nào được gửi đi.', 'Runs entirely in the browser. No data is ever sent out.')}</span>
+          <a
+            href={SOURCE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-line underline-offset-4 hover:text-text-light"
+          >
+            {t(`Mã nguồn (${LICENSE_NAME})`, `Source code (${LICENSE_NAME})`)}
+          </a>
         </div>
       </footer>
         </>

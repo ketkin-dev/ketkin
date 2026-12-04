@@ -1,5 +1,22 @@
 # Két Kín - trang thái ban chay
 
+## v30 (2026-12-04) — kho mã công khai trên GitHub, link mã nguồn trong app
+- Kho mã: `https://github.com/ketkin-dev/ketkin` (bí danh `ketkin-dev`, email ẩn
+  `…@users.noreply.github.com`). Không dùng Codeberg: điều khoản sử dụng mới của
+  Codeberg (§2(1) mục 7) cấm dự án mà phần lớn mã do AI tạo sinh viết.
+- `src/lib/project.ts`: `SOURCE_URL`, `LICENSE_NAME`.
+- Link "Mã nguồn mở (AGPL-3.0) — ai cũng kiểm tra được" (AGPL §13):
+  - ngay dưới nút "Xem góc nhìn server", hiện ở mọi màn kể cả màn mở két;
+  - "Mã nguồn (AGPL-3.0)" ở chân trang phần Demo kỹ thuật.
+- RELEASE.md: ví dụ địa chỉ manifest trỏ tới kho GitHub; gợi ý thêm bản sao ở nơi khác.
+- Root mới: `bef23d83…b6bd` (92 file).
+- Kiểm thử trên bản build (4173):
+  - link hiện ở màn mở két, mở tab mới, có `noopener noreferrer`;
+  - không tràn ngang ở 562px, không lỗi CSP/SRI;
+  - CLI `--url` khớp hoàn toàn.
+- Lưu ý: eslint báo 9 lỗi `react-hooks/set-state-in-effect` có sẵn trong `AppProto.tsx`
+  (không thuộc thay đổi này; tsc và build vẫn sạch).
+
 ## v29 (2026-12-04) — chuẩn bị mã nguồn mở (hướng F-Droid)
 Quyết định: phát hành Android qua F-Droid + APK tự ký; giấy phép **AGPL-3.0-only** cho cả
 app và server.

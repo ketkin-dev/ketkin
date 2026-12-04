@@ -48,7 +48,8 @@ Root được in ra cuối lệnh build:
 Thứ tự bắt buộc: **công bố → chờ → triển khai**. Một bản đang chạy mà không có trong nhật ký
 công khai là bản bị cài lén.
 
-1. Commit `release/release-manifest.json` + `release/SHA256SUMS` vào kho mã **công khai**,
+1. Commit `release/release-manifest.json` + `release/SHA256SUMS` vào kho mã **công khai**
+   (`https://github.com/ketkin-dev/ketkin`; nên có thêm một bản sao ở nơi khác, ví dụ GitLab),
    gắn tag có chữ ký (`git tag -s v1.0.0`). Lịch sử git là nhật ký chỉ-thêm: viết lại lịch sử
    thì mọi bản sao (fork, mirror) đều thấy.
 2. Đăng root ở **ít nhất một nơi thứ hai** mà nhà phát triển không tự xóa lặng lẽ được:
@@ -138,7 +139,7 @@ Chỉ cần Node ≥ 20, không cần cài thêm gì.
 So app đang chạy với manifest lấy từ kho mã công khai:
 
 ```powershell
-node scripts/verify-release.mjs --manifest https://raw.githubusercontent.com/<org>/<repo>/v1.0.0/release/release-manifest.json --root <root-đã-công-bố> --url https://app.ketkin.example
+node scripts/verify-release.mjs --manifest https://raw.githubusercontent.com/ketkin-dev/ketkin/v1.0.0/release/release-manifest.json --root <root-đã-công-bố> --url https://app.ketkin.example
 ```
 
 Tự build lại từ mã nguồn rồi so (chứng minh bản công bố đúng là build từ mã công khai):
