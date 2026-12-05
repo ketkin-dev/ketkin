@@ -12,7 +12,13 @@
   sửa), quyền file mật khẩu.
 - Két đã xóa còn trong bản sao lưu ngoài tối đa `5 tuần (ciphertext) — ghi trong server/README.md.
 - Đã thử trên máy: luồng của backup.sh với restic giả (thành công / file biến mất giữa chừng /
-  lỗi thật), cú pháp file cấu hình SSH. Chưa chạy với Storage Box thật.
+  lỗi thật), cú pháp file cấu hình SSH.
+- Chạy thật trên VPS (Storage Box BX11 ở Falkenstein, khác Helsinki của VPS): kho tạo xong, bản đầu
+  lên, check không lỗi, restore-test lấy về đủ file; audit-vps 32 OK, 0 cần sửa. Snapshot tự động
+  của Storage Box: mỗi ngày 05:00 UTC, giữ 7.
+- Sửa: kho restic phải nằm trong thư mục nhà của Storage Box (đường dẫn tương đối), gốc / không ghi được.
+- Mật khẩu restic lộ một lần trong ảnh chụp → đã thay bằng mật khẩu mới (restic key add/remove,
+  khóa cũ đã gỡ). Bản kho cũ trong snapshot Storage Box hết hạn sau 7 ngày.
 
 ## v41 (2026-12-05) — canh gác tự động, kiểm tra VPS, bớt thư viện
 - `.github/workflows/verify-live.yml`: mỗi 6 giờ + sau mỗi lần đẩy lên main + bấm tay.
