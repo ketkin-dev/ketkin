@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -37,6 +38,7 @@ import {
   Lock,
   LockKeyhole,
   Music,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -781,6 +783,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   /* ------------------------------- đổi tên ------------------------------- */
   /** thư mục đang đổi tên ngay trên dòng của nó (bút chì ở danh sách) */
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
+  // mục vừa bấm "Đổi tên" ở chế độ chọn: phần xổ mở ra với ô tên đang sửa sẵn
+  const [renamePeekId, setRenamePeekId] = useState<string | null>(null);
 
   /** tên các mục khác cùng thư mục — chỉ để cảnh báo trùng tên, không chặn */
   const siblingTitles = (d: { id: string; parentId: string | null }) =>
@@ -2334,10 +2338,40 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setTimeout(() => URL.revokeObjectURL(url), 6000);
   }
 
+  // "Đổi tên" ở chế độ chọn: chỉ khi đã tick đúng 1 mục, hoặc đúng 1 thư mục (kèm mọi thứ bên trong),
+  // và nó đang hiện trong danh sách
+  function renamePickTarget(): { kind: 'item' | 'folder'; id: string } | null {
+    if (!picked.length) return null;
+    if (picked.length === 1 && visibleItems.some((d) => d.id === picked[0])) return { kind: 'item', id: picked[0] };
+    const set = new Set(picked);
+    const top = visibleFolders.find((f) => {
+      const ids = idsOfFolder(f.id);
+      return ids.length === set.size && ids.every((id) => set.has(id));
+    });
+    return top ? { kind: 'folder', id: top.id } : null;
+  }
+  function renamePicked() {
+    const target = renamePickTarget();
+    if (!target) return;
+    stopSelect();
+    if (target.kind === 'item') {
+      setRenamePeekId(target.id);
+      setExpandedId(target.id);
+      setTimeout(() => {
+        document.querySelector('[data-panel="quick-peek"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, 80);
+    } else {
+      setRenamingFolder(target.id);
+      // dạng lưới: xổ hàng thư mục để hiện ô sửa tên
+      if (viewMode === 'grid') setExpandedId(target.id);
+    }
+  }
+
   // bật chế độ chọn để xuất ngay tại danh sách đang mở — không nhảy sang màn khác
   function startSelect() {
     setError('');
     setPicked([]);
+    setExpandedId(null); // đang chọn thì bấm vào mục là chọn, ở cả 2 dạng xem
     setSelectMode(true);
   }
 
@@ -2700,6 +2734,473 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     tg.setClosingConfirmation(hasTextDraft || !!busy);
   }, [hasTextDraft, busy]);
 
+  // hàng thư mục ở dạng danh sách — dạng lưới dùng lại khi bấm ⋯ trên ô thư mục
+  function renderFolderRow(f: FolderNode) {
+    return (
+      <div
+        key={f.id}
+        data-row="folder"
+        className={`row-card group px-1 ${
+          selectMode && idsOfFolder(f.id).some((id) => picked.includes(id))
+            ? 'is-picked'
+            : ''
+        }`}
+      >
+        {selectMode &&
+          (() => {
+            const ids = idsOfFolder(f.id);
+            const inner = ids.length - 1;
+            const all = ids.every((id) => picked.includes(id));
+            const some = !all && ids.some((id) => picked.includes(id));
+            return (
+              <label className="ml-1.5 grid shrink-0 place-items-center">
+                <input
+                  type="checkbox"
+                  checked={all}
+                  ref={(el) => {
+                    if (el) el.indeterminate = some;
+                  }}
+                  onChange={() => pickItems(ids)}
+                  className="pick-box disabled:opacity-30"
+                  title={
+                    inner
+                      ? t(`Chọn cả thư mục này (${inner} mục bên trong)`, `Select this whole folder (${inner} items inside)`)
+                      : t('Chọn thư mục này', 'Select this folder')
+                  }
+                />
+              </label>
+            );
+          })()}
+        {renamingFolder === f.id ? (
+          <div className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/[0.08]">
+              <Folder size={16} className="text-accent-main" />
+            </div>
+            <InlineName
+              value={f.name}
+              startEditing
+              siblings={siblingFolderNames(f.id)}
+              t={t}
+              onSave={(name) => renameFolderTo(f.id, name)}
+              onDone={() => setRenamingFolder(null)}
+            />
+          </div>
+        ) : (
+        <button
+          onClick={() => {
+            guardLeave(() => {
+              setCurrentFolder(f.id);
+              setQuery(''); // vào thư mục thì bỏ lọc để thấy nội dung bên trong
+              setError('');
+            });
+          }}
+          className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left"
+          title={whenTip(f.name, f.createdAt, f.updatedAt)}
+        >
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/[0.08]">
+            <Folder size={16} className="text-accent-main" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[0.86rem] font-medium text-text-light">
+              {f.name}
+            </div>
+            <div className="grid min-w-0 grid-cols-[minmax(0,max-content)_auto] items-center gap-1.5 text-[0.68rem] text-text-dark">
+              <span className="truncate">
+                {q
+                  ? folderPaths.get(f.id) ?? t('Két', 'Vault')
+                  : t(`${countIn(f.id)} mục`, `${countIn(f.id)} item(s)`)}
+              </span>
+              {f.createdAt > 0 && (
+                <span className="mono flex items-center gap-1 whitespace-nowrap text-text-dark/70">
+                  <span aria-hidden>·</span>
+                  <Clock size={10} className="shrink-0" />
+                  {shortWhen(f.createdAt)}
+                </span>
+              )}
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-text-dark/50" />
+        </button>
+        )}
+        {renamingFolder !== f.id && (
+          <button
+            onClick={() => setRenamingFolder(f.id)}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-text-dark/40 transition hover:bg-primary/10 hover:text-primary-light"
+            title={t('Đổi tên thư mục', 'Rename folder')}
+            aria-label={t('Đổi tên thư mục', 'Rename folder')}
+          >
+            <Pencil size={12} />
+          </button>
+        )}
+        <button
+          onClick={() => {
+            setMoveSrc(f);
+            setMoveDest('root');
+            setError('');
+          }}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-text-dark/40 transition hover:bg-primary/10 hover:text-primary-light"
+          title={t('Chuyển thư mục này vào thư mục khác', 'Move this folder into another folder')}
+        >
+          <FolderInput size={13} />
+        </button>
+      </div>
+    );
+  }
+  // bấm vào 1 mục: xổ ngay tại chỗ, bấm lần nữa thu gọn — dùng chung cho danh sách và lưới
+  function toggleExpand(d: Decoded, open: boolean) {
+    if (selectMode) {
+      pickItems([d.id]);
+      return;
+    }
+    setError('');
+    setShowPass(false);
+    setExpandedId(open ? null : d.id);
+    if (!open)
+      setTimeout(() => {
+        document
+          .querySelector('[data-panel="quick-peek"]')
+          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, 80);
+  }
+  // đầu hàng của 1 mục (biểu tượng, tên, cỡ, giờ, mũi tên xổ / thu gọn)
+  function renderRowHead(d: Decoded, open: boolean) {
+    const b = parseBody(d.type, d.bodyText);
+    const fm = parseFileMeta(d.type, d.bodyText);
+    return (
+      <button
+        onClick={() => toggleExpand(d, open)}
+        aria-expanded={open}
+        title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
+        className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left"
+      >
+        {d.type === 'file' && d.thumb ? (
+          <Thumb item={d} mime={fm.mime} />
+        ) : (
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line-soft bg-well">
+            <ItemIcon type={d.type} mime={fm.mime} size={17} />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[0.86rem] font-medium text-text-light">
+            {d.titleText}
+          </div>
+          <div className="mono grid min-w-0 grid-cols-[minmax(0,max-content)_auto] items-center gap-1.5 text-[0.7rem] text-text-dark">
+            <span className="min-w-0 truncate">
+              {q && (
+                <span className="text-text-dark/60">
+                  {pathOfItem(d)} ·{' '}
+                </span>
+              )}
+              {d.type === 'note'
+                ? b.note.slice(0, 40) || t('Ghi chú', 'Note')
+                : d.type === 'credential'
+                  ? `${b.user || t('tài khoản', 'account')} · ••••••••`
+                  : `${V.formatBytes(fm.size)} · ${kindLabel(d.titleText, fm.mime)}${
+                      (d.version ?? 1) > 1 ? ` · v${d.version}` : ''
+                    }`}
+            </span>
+            {d.createdAt > 0 && (
+              <span className="flex items-center gap-1 whitespace-nowrap text-text-dark/70">
+                <span aria-hidden>·</span>
+                <Clock size={10} className="shrink-0" />
+                {shortWhen(d.createdAt)}
+              </span>
+            )}
+          </div>
+        </div>
+        <ChevronRight
+          size={14}
+          data-arrow="row"
+          className={`shrink-0 text-text-dark/50 transition-transform ${
+            open ? 'rotate-90' : ''
+          }`}
+        />
+      </button>
+    );
+  }
+  // phần xổ tại chỗ: bố cục như màn chi tiết — đầu mục, xem trước lớn, đổi file ngay tại chỗ
+  function renderPeek(d: Decoded) {
+    const b = parseBody(d.type, d.bodyText);
+    const fm = parseFileMeta(d.type, d.bodyText);
+    return (
+      <div
+        data-panel="quick-peek"
+        className="w-full border-t border-line-soft px-3 pb-3 pt-3"
+      >
+        <div className="mb-3 flex items-center gap-2.5">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-well">
+            <ItemIcon type={d.type} mime={fm.mime} size={16} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <InlineName
+              value={d.titleText}
+              key={renamePeekId === d.id ? 'rename' : 'view'}
+              startEditing={renamePeekId === d.id}
+              onDone={() => setRenamePeekId(null)}
+              isFile={d.type === 'file'}
+              siblings={siblingTitles(d)}
+              t={t}
+              className="text-[0.86rem] font-semibold text-text-light"
+              onSave={(name) => renameItemTo(d.id, name)}
+            />
+            <div className="mono truncate text-[0.68rem] text-text-dark">
+              {t('Tạo', 'Created')}: {new Date(d.createdAt).toLocaleString(t('vi-VN', 'en-US'))}
+              {d.type === 'file' && ` · ${V.formatBytes(fm.size)}`}
+              {d.type === 'file' &&
+                (d.version ?? 1) > 1 &&
+                ` · v${d.version}`}
+            </div>
+            {d.updatedAt && d.updatedAt !== d.createdAt && (
+              <div className="mono truncate text-[0.68rem] text-text-dark">
+                {t('Cập nhật', 'Updated')}: {new Date(d.updatedAt).toLocaleString(t('vi-VN', 'en-US'))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {d.type === 'file' ? (
+          <>
+            {peekReplace && (
+              <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-[color:var(--c-blue-line)] bg-[color:var(--c-blue-tint)] px-2.5 py-2 text-[0.68rem] font-medium text-[color:var(--c-blue)]">
+                <Eye size={12} className="shrink-0" />
+                {t('Đang xem trước file mới — chưa gửi lên server', 'Previewing the new file — not sent to server yet')}
+              </div>
+            )}
+
+            {peekLoading && (
+              <div className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-4 text-[0.76rem] text-text-dark">
+                <Loader2 size={13} className="animate-spin" />
+                {peekLoading}
+              </div>
+            )}
+
+            {!peekLoading &&
+              (peekReplace ? peekReplace.kind : peekKind) ===
+                'image' &&
+              (peekReplace ? peekReplace.url : peekUrl) && (
+                <img
+                  src={peekReplace ? peekReplace.url : peekUrl}
+                  alt={peekReplace?.file.name ?? d.titleText}
+                  className="max-h-[210px] w-full rounded-xl border border-line object-contain"
+                />
+              )}
+
+            {!peekLoading &&
+              (peekReplace ? peekReplace.kind : peekKind) ===
+                'video' &&
+              (peekReplace ? peekReplace.url : peekUrl) && (
+                <video
+                  src={peekReplace ? peekReplace.url : peekUrl}
+                  controls
+                  playsInline
+                  className="max-h-[210px] w-full rounded-xl border border-line bg-black"
+                />
+              )}
+
+            {!peekLoading &&
+              (peekReplace ? peekReplace.kind : peekKind) === 'audio' &&
+              (peekReplace ? peekReplace.url : peekUrl) && (
+                <audio
+                  src={peekReplace ? peekReplace.url : peekUrl}
+                  controls
+                  className="w-full"
+                />
+              )}
+
+            {!peekLoading &&
+              (peekReplace ? peekReplace.kind : peekKind) === 'text' && (
+                <pre className="mono max-h-[260px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-well p-3 text-[0.72rem] leading-relaxed text-text-main">
+                  {(peekReplace ? peekReplace.text : peekText) ||
+                    t('(file rỗng)', '(empty file)')}
+                </pre>
+              )}
+
+            {!peekLoading &&
+              (peekReplace ? peekReplace.kind : peekKind) === 'other' && (
+                <div className="rounded-xl border border-line bg-well px-3 py-6 text-center text-[0.74rem] leading-relaxed text-text-dark">
+                  {peekReplace
+                    ? t(
+                        'File mới chưa xem trước được — bấm Gửi lên server rồi tải xuống để xem.',
+                        'The new file can’t be previewed yet — tap Send to server, then download it to view.'
+                      )
+                    : peekBig
+                      ? t('File lớn — mở chi tiết để xem trước.', 'Large file — open details to preview it.')
+                      : t('Không xem trước được loại file này.', 'This file type can’t be previewed.')}
+                  {!peekReplace && peekBig && (
+                    <button
+                      onClick={() => {
+                        setError('');
+                        setShowPass(false);
+                        setActive(d);
+                        setScreen('detail');
+                      }}
+                      className={`${btnGhost} mx-auto mt-3`}
+                    >
+                      <Eye size={14} /> {t('Mở chi tiết', 'Open details')}
+                    </button>
+                  )}
+                </div>
+              )}
+
+            {/* đổi file ngay trong panel: chọn → xem trước → gửi lên server */}
+            <div className="mt-3 rounded-2xl border border-line-soft bg-chip-faint p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-text-dark">
+                  {t('Đổi file', 'Replace file')}
+                </span>
+                <span className="text-[0.64rem] text-text-dark/70">
+                  {t('giữ nguyên vị trí', 'keeps its location')}
+                </span>
+              </div>
+
+              <button
+                className={`${btnGhost} w-full`}
+                onClick={() => peekReplaceInputRef.current?.click()}
+                disabled={peekReplacing || !!peekLoading}
+              >
+                <Upload size={15} />
+                {peekReplacing ? t('Đang mã hóa & gửi…', 'Encrypting & sending…') : t('Chọn file mới', 'Choose a new file')}
+              </button>
+              <input
+                ref={peekReplaceInputRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) stagePeekReplace(d, f);
+                }}
+              />
+
+              {peekReplace && !peekReplacing && (
+                <div className="mt-2 rounded-xl border border-[color:var(--c-blue-line)] bg-[color:var(--c-blue-tint)] p-2.5">
+                  <div className="flex items-center gap-2">
+                    <FileIcon
+                      size={14}
+                      className="shrink-0 text-[color:var(--c-blue)]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[0.78rem] font-medium text-text-light">
+                        {peekReplace.file.name}
+                      </div>
+                      <div className="mono text-[0.64rem] text-text-dark">
+                        {V.formatBytes(peekReplace.file.size)} · {t('chưa gửi lên server', 'not sent to server yet')}
+                      </div>
+                    </div>
+                    <button
+                      onClick={clearPeekReplace}
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-dark/60 transition hover:bg-danger/10 hover:text-danger"
+                      title={t('Bỏ file vừa chọn', 'Remove the chosen file')}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => doPeekReplace(d, peekReplace.file)}
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary-main px-3 py-2.5 text-[0.82rem] font-semibold text-[color:var(--c-on-primary)] transition hover:brightness-110"
+                  >
+                    <Upload size={14} /> {t('Gửi lên server', 'Send to server')}
+                  </button>
+                </div>
+              )}
+
+              {peekReplacing && (
+                <div className="mt-2 rounded-xl border border-line-soft bg-well p-2.5">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[0.72rem] text-text-dark">
+                    <Loader2 size={12} className="animate-spin" />{' '}
+                    {t('Đang mã hóa & gửi bản mới…', 'Encrypting & sending the new version…')} {peekReplacePct}%
+                  </div>
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-chip-strong">
+                    <div
+                      className="h-full bg-primary-main transition-all"
+                      style={{ width: `${peekReplacePct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-2 text-[0.66rem] leading-relaxed text-text-dark/70">
+                {t(
+                  'Chỉ mã hóa lại đúng file này. Các mục khác trong thư mục không bị đọc lại, không bị tải lên lại, không đổi vị trí.',
+                  'Only this file is re-encrypted. Other items in the folder are not re-read, not re-uploaded, and keep their location.'
+                )}
+              </p>
+            </div>
+          </>
+        ) : d.type === 'credential' ? (
+          <div>
+            <div className="mb-1 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-text-dark/70">
+              {t('Tên đăng nhập', 'Username')}
+            </div>
+            <div className="mb-2 flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2.5">
+              <span className="mono min-w-0 flex-1 truncate text-[0.8rem] text-text-light">
+                {b.user || '—'}
+              </span>
+              <button
+                onClick={() => {
+                  void copySecret(b.user, t('Đã copy.', 'Copied.'));
+                }}
+                className="text-text-dark transition hover:text-text-light"
+              >
+                <Copy size={13} />
+              </button>
+            </div>
+            <div className="mb-1 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-text-dark/70">
+              {t('Mật khẩu', 'Password')}
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2.5">
+              <span className="mono min-w-0 flex-1 truncate text-[0.8rem] text-text-light">
+                {showPass
+                  ? b.pass
+                  : '•'.repeat(Math.min(b.pass.length, 12))}
+              </span>
+              <button
+                onClick={() => setShowPass((s) => !s)}
+                className="text-text-dark transition hover:text-text-light"
+              >
+                {showPass ? <EyeOff size={13} /> : <Eye size={13} />}
+              </button>
+              <button
+                onClick={() => {
+                  void copySecret(b.pass, t('Đã copy mật khẩu.', 'Password copied.'));
+                }}
+                className="text-text-dark transition hover:text-text-light"
+              >
+                <Copy size={13} />
+              </button>
+            </div>
+            {b.note && (
+              <div className="mt-2 whitespace-pre-wrap rounded-xl border border-line bg-well px-3 py-2.5 text-[0.78rem] leading-relaxed text-text-light">
+                {b.note}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="max-h-[200px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-well px-3 py-2.5 text-[0.78rem] leading-relaxed text-text-light">
+            {b.note || t('Ghi chú trống', 'Empty note')}
+          </div>
+        )}
+
+        {d.type === 'file' && (
+          <>
+            <button
+              onClick={() => askDownloadItem(d)}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary-main px-4 py-2.5 text-[0.84rem] font-semibold text-[color:var(--c-on-primary)] shadow-[0_10px_24px_-16px_var(--c-primary-glow-strong)] transition hover:brightness-110"
+            >
+              <Download size={15} /> {t('Giải mã & tải xuống', 'Decrypt & download')}
+            </button>
+            <p className="mt-2 text-[0.66rem] leading-relaxed text-text-dark/70">
+              {t(
+                'File được giải mã trong RAM ngay trên máy bạn. Bản rõ không được ghi xuống đĩa của bất kỳ ai khác.',
+                'The file is decrypted in RAM right on your device. The plain copy is never written to anyone else’s disk.'
+              )}
+            </p>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="relative mx-auto flex h-full w-full max-w-[1400px] flex-col px-3 py-3 sm:px-6 sm:py-4">
       <div
@@ -2720,12 +3221,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         >
           <div className="flex min-h-0 flex-1 flex-col rounded-[2.4rem] border border-line bg-surface-dark p-2.5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none">
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.9rem] border border-line bg-surface-deep max-lg:rounded-none max-lg:border-0">
-              <PhoneHeader
-                title={headerTitle}
-                onBack={backAction}
-                onClose={isWorkScreen ? () => guardLeave(doLock) : undefined}
-                closeTitle={t('Khóa két', 'Lock vault')}
-              />
+              {/* màn két không cần thanh tiêu đề: đã có nút Khóa, đường dẫn thư mục và nút Back của Telegram */}
+              {screen !== 'vault' && (
+                <PhoneHeader
+                  title={headerTitle}
+                  onBack={backAction}
+                  onClose={isWorkScreen ? () => guardLeave(doLock) : undefined}
+                  closeTitle={t('Khóa két', 'Lock vault')}
+                />
+              )}
 
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                 {/* welcome */}
@@ -3309,7 +3813,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <ArrowUpDown size={11} /> {SORT_LABEL[lang][sortMode]}
                         </button>
                         <button
-                          onClick={() => setViewMode((m) => (m === 'list' ? 'grid' : 'list'))}
+                          onClick={() => {
+                            // dạng danh sách không xổ thư mục: bỏ thư mục đang xổ, mục đang xổ thì giữ
+                            if (viewMode === 'grid' && expandedId && folders.some((f) => f.id === expandedId)) setExpandedId(null);
+                            setViewMode((m) => (m === 'list' ? 'grid' : 'list'));
+                          }}
                           className="vault-chip shrink-0"
                           title={viewMode === 'list' ? t('Xem dạng lưới', 'Grid view') : t('Xem dạng danh sách', 'List view')}
                         >
@@ -3431,6 +3939,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           >
                             <FolderInput size={11} /> {t('Di chuyển tới…', 'Move to…')}
                           </button>
+                          <button
+                            onClick={renamePicked}
+                            disabled={!renamePickTarget()}
+                            className="inline-flex items-center gap-1 rounded-full border border-[color:var(--c-blue-line)] bg-[color:var(--c-blue-tint)] px-2.5 py-1 text-[0.68rem] font-semibold text-[color:var(--c-blue)] transition hover:brightness-110 disabled:opacity-40"
+                            title={t('Tick đúng 1 mục hoặc 1 thư mục để đổi tên', 'Tick exactly 1 item or folder to rename it')}
+                          >
+                            <Pencil size={11} /> {t('Đổi tên', 'Rename')}
+                          </button>
                         </div>
                       </div>
                     )}
@@ -3465,120 +3981,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {viewMode === 'list' && (
                     <div className="mt-2 space-y-1.5">
                       {/* folders first */}
-                      {visibleFolders.map((f) => (
-                        <div
-                          key={f.id}
-                          data-row="folder"
-                          className={`row-card group px-1 ${
-                            selectMode && idsOfFolder(f.id).some((id) => picked.includes(id))
-                              ? 'is-picked'
-                              : ''
-                          }`}
-                        >
-                          {selectMode &&
-                            (() => {
-                              const ids = idsOfFolder(f.id);
-                              const inner = ids.length - 1;
-                              const all = ids.every((id) => picked.includes(id));
-                              const some = !all && ids.some((id) => picked.includes(id));
-                              return (
-                                <label className="ml-1.5 grid shrink-0 place-items-center">
-                                  <input
-                                    type="checkbox"
-                                    checked={all}
-                                    ref={(el) => {
-                                      if (el) el.indeterminate = some;
-                                    }}
-                                    onChange={() => pickItems(ids)}
-                                    className="pick-box disabled:opacity-30"
-                                    title={
-                                      inner
-                                        ? t(`Chọn cả thư mục này (${inner} mục bên trong)`, `Select this whole folder (${inner} items inside)`)
-                                        : t('Chọn thư mục này', 'Select this folder')
-                                    }
-                                  />
-                                </label>
-                              );
-                            })()}
-                          {renamingFolder === f.id ? (
-                            <div className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5">
-                              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/[0.08]">
-                                <Folder size={16} className="text-accent-main" />
-                              </div>
-                              <InlineName
-                                value={f.name}
-                                startEditing
-                                siblings={siblingFolderNames(f.id)}
-                                t={t}
-                                onSave={(name) => renameFolderTo(f.id, name)}
-                                onDone={() => setRenamingFolder(null)}
-                              />
-                            </div>
-                          ) : (
-                          <button
-                            onClick={() => {
-                              guardLeave(() => {
-                                setCurrentFolder(f.id);
-                                setQuery(''); // vào thư mục thì bỏ lọc để thấy nội dung bên trong
-                                setError('');
-                              });
-                            }}
-                            className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left"
-                            title={whenTip(f.name, f.createdAt, f.updatedAt)}
-                          >
-                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/[0.08]">
-                              <Folder size={16} className="text-accent-main" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[0.86rem] font-medium text-text-light">
-                                {f.name}
-                              </div>
-                              <div className="grid min-w-0 grid-cols-[minmax(0,max-content)_auto] items-center gap-1.5 text-[0.68rem] text-text-dark">
-                                <span className="truncate">
-                                  {q
-                                    ? folderPaths.get(f.id) ?? t('Két', 'Vault')
-                                    : t(`${countIn(f.id)} mục`, `${countIn(f.id)} item(s)`)}
-                                </span>
-                                {f.createdAt > 0 && (
-                                  <span className="mono flex items-center gap-1 whitespace-nowrap text-text-dark/70">
-                                    <span aria-hidden>·</span>
-                                    <Clock size={10} className="shrink-0" />
-                                    {shortWhen(f.createdAt)}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <ChevronRight size={14} className="text-text-dark/50" />
-                          </button>
-                          )}
-                          {renamingFolder !== f.id && (
-                            <button
-                              onClick={() => setRenamingFolder(f.id)}
-                              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-text-dark/40 transition hover:bg-primary/10 hover:text-primary-light"
-                              title={t('Đổi tên thư mục', 'Rename folder')}
-                              aria-label={t('Đổi tên thư mục', 'Rename folder')}
-                            >
-                              <Pencil size={12} />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => {
-                              setMoveSrc(f);
-                              setMoveDest('root');
-                              setError('');
-                            }}
-                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-text-dark/40 transition hover:bg-primary/10 hover:text-primary-light"
-                            title={t('Chuyển thư mục này vào thư mục khác', 'Move this folder into another folder')}
-                          >
-                            <FolderInput size={13} />
-                          </button>
-                        </div>
-                      ))}
+                      {visibleFolders.map((f) => renderFolderRow(f))}
 
                       {/* items */}
                       {visibleItems.map((d) => {
-                        const b = parseBody(d.type, d.bodyText);
-                        const fm = parseFileMeta(d.type, d.bodyText);
                         const open = expandedId === d.id;
                         return (
                           <div
@@ -3599,334 +4005,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   title={t('Chọn mục này', 'Select this item')}
                                 />
                               )}
-                              <button
-                                onClick={() => {
-                                  if (selectMode) {
-                                    pickItems([d.id]);
-                                    return;
-                                  }
-                                  // bấm là xổ ngay tại chỗ, bấm lần nữa thu gọn — không nhảy màn
-                                  setError('');
-                                  setShowPass(false);
-                                  setExpandedId(open ? null : d.id);
-                                  if (!open)
-                                    setTimeout(() => {
-                                      document
-                                        .querySelector('[data-panel="quick-peek"]')
-                                        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-                                    }, 80);
-                                }}
-                                aria-expanded={open}
-                                title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
-                                className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left"
-                              >
-                                {d.type === 'file' && d.thumb ? (
-                                  <Thumb item={d} mime={fm.mime} />
-                                ) : (
-                                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line-soft bg-well">
-                                    <ItemIcon type={d.type} mime={fm.mime} size={17} />
-                                  </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-[0.86rem] font-medium text-text-light">
-                                    {d.titleText}
-                                  </div>
-                                  <div className="mono grid min-w-0 grid-cols-[minmax(0,max-content)_auto] items-center gap-1.5 text-[0.7rem] text-text-dark">
-                                    <span className="min-w-0 truncate">
-                                      {q && (
-                                        <span className="text-text-dark/60">
-                                          {pathOfItem(d)} ·{' '}
-                                        </span>
-                                      )}
-                                      {d.type === 'note'
-                                        ? b.note.slice(0, 40) || t('Ghi chú', 'Note')
-                                        : d.type === 'credential'
-                                          ? `${b.user || t('tài khoản', 'account')} · ••••••••`
-                                          : `${V.formatBytes(fm.size)} · ${kindLabel(d.titleText, fm.mime)}${
-                                              (d.version ?? 1) > 1 ? ` · v${d.version}` : ''
-                                            }`}
-                                    </span>
-                                    {d.createdAt > 0 && (
-                                      <span className="flex items-center gap-1 whitespace-nowrap text-text-dark/70">
-                                        <span aria-hidden>·</span>
-                                        <Clock size={10} className="shrink-0" />
-                                        {shortWhen(d.createdAt)}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                <ChevronRight
-                                  size={14}
-                                  data-arrow="row"
-                                  className={`shrink-0 text-text-dark/50 transition-transform ${
-                                    open ? 'rotate-90' : ''
-                                  }`}
-                                />
-                              </button>
+                              {renderRowHead(d, open)}
                             </div>
 
-                            {/* phần xổ tại chỗ: bố cục như màn chi tiết — đầu mục, xem trước lớn, đổi file ngay tại chỗ */}
-                            {open && (
-                              <div
-                                data-panel="quick-peek"
-                                className="w-full border-t border-line-soft px-3 pb-3 pt-3"
-                              >
-                                <div className="mb-3 flex items-center gap-2.5">
-                                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-well">
-                                    <ItemIcon type={d.type} mime={fm.mime} size={16} />
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <InlineName
-                                      value={d.titleText}
-                                      isFile={d.type === 'file'}
-                                      siblings={siblingTitles(d)}
-                                      t={t}
-                                      className="text-[0.86rem] font-semibold text-text-light"
-                                      onSave={(name) => renameItemTo(d.id, name)}
-                                    />
-                                    <div className="mono truncate text-[0.68rem] text-text-dark">
-                                      {t('Tạo', 'Created')}: {new Date(d.createdAt).toLocaleString(t('vi-VN', 'en-US'))}
-                                      {d.type === 'file' && ` · ${V.formatBytes(fm.size)}`}
-                                      {d.type === 'file' &&
-                                        (d.version ?? 1) > 1 &&
-                                        ` · v${d.version}`}
-                                    </div>
-                                    {d.updatedAt && d.updatedAt !== d.createdAt && (
-                                      <div className="mono truncate text-[0.68rem] text-text-dark">
-                                        {t('Cập nhật', 'Updated')}: {new Date(d.updatedAt).toLocaleString(t('vi-VN', 'en-US'))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {d.type === 'file' ? (
-                                  <>
-                                    {peekReplace && (
-                                      <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-[color:var(--c-blue-line)] bg-[color:var(--c-blue-tint)] px-2.5 py-2 text-[0.68rem] font-medium text-[color:var(--c-blue)]">
-                                        <Eye size={12} className="shrink-0" />
-                                        {t('Đang xem trước file mới — chưa gửi lên server', 'Previewing the new file — not sent to server yet')}
-                                      </div>
-                                    )}
-
-                                    {peekLoading && (
-                                      <div className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-4 text-[0.76rem] text-text-dark">
-                                        <Loader2 size={13} className="animate-spin" />
-                                        {peekLoading}
-                                      </div>
-                                    )}
-
-                                    {!peekLoading &&
-                                      (peekReplace ? peekReplace.kind : peekKind) ===
-                                        'image' &&
-                                      (peekReplace ? peekReplace.url : peekUrl) && (
-                                        <img
-                                          src={peekReplace ? peekReplace.url : peekUrl}
-                                          alt={peekReplace?.file.name ?? d.titleText}
-                                          className="max-h-[210px] w-full rounded-xl border border-line object-contain"
-                                        />
-                                      )}
-
-                                    {!peekLoading &&
-                                      (peekReplace ? peekReplace.kind : peekKind) ===
-                                        'video' &&
-                                      (peekReplace ? peekReplace.url : peekUrl) && (
-                                        <video
-                                          src={peekReplace ? peekReplace.url : peekUrl}
-                                          controls
-                                          playsInline
-                                          className="max-h-[210px] w-full rounded-xl border border-line bg-black"
-                                        />
-                                      )}
-
-                                    {!peekLoading &&
-                                      (peekReplace ? peekReplace.kind : peekKind) === 'audio' &&
-                                      (peekReplace ? peekReplace.url : peekUrl) && (
-                                        <audio
-                                          src={peekReplace ? peekReplace.url : peekUrl}
-                                          controls
-                                          className="w-full"
-                                        />
-                                      )}
-
-                                    {!peekLoading &&
-                                      (peekReplace ? peekReplace.kind : peekKind) === 'text' && (
-                                        <pre className="mono max-h-[260px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-well p-3 text-[0.72rem] leading-relaxed text-text-main">
-                                          {(peekReplace ? peekReplace.text : peekText) ||
-                                            t('(file rỗng)', '(empty file)')}
-                                        </pre>
-                                      )}
-
-                                    {!peekLoading &&
-                                      (peekReplace ? peekReplace.kind : peekKind) === 'other' && (
-                                        <div className="rounded-xl border border-line bg-well px-3 py-6 text-center text-[0.74rem] leading-relaxed text-text-dark">
-                                          {peekReplace
-                                            ? t(
-                                                'File mới chưa xem trước được — bấm Gửi lên server rồi tải xuống để xem.',
-                                                'The new file can’t be previewed yet — tap Send to server, then download it to view.'
-                                              )
-                                            : peekBig
-                                              ? t('File lớn — mở chi tiết để xem trước.', 'Large file — open details to preview it.')
-                                              : t('Không xem trước được loại file này.', 'This file type can’t be previewed.')}
-                                        </div>
-                                      )}
-
-                                    {/* đổi file ngay trong panel: chọn → xem trước → gửi lên server */}
-                                    <div className="mt-3 rounded-2xl border border-line-soft bg-chip-faint p-2.5">
-                                      <div className="mb-2 flex items-center justify-between gap-2">
-                                        <span className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-text-dark">
-                                          {t('Đổi file', 'Replace file')}
-                                        </span>
-                                        <span className="text-[0.64rem] text-text-dark/70">
-                                          {t('giữ nguyên vị trí', 'keeps its location')}
-                                        </span>
-                                      </div>
-
-                                      <button
-                                        className={`${btnGhost} w-full`}
-                                        onClick={() => peekReplaceInputRef.current?.click()}
-                                        disabled={peekReplacing || !!peekLoading}
-                                      >
-                                        <Upload size={15} />
-                                        {peekReplacing ? t('Đang mã hóa & gửi…', 'Encrypting & sending…') : t('Chọn file mới', 'Choose a new file')}
-                                      </button>
-                                      <input
-                                        ref={peekReplaceInputRef}
-                                        type="file"
-                                        className="hidden"
-                                        onChange={(e) => {
-                                          const f = e.target.files?.[0];
-                                          e.target.value = '';
-                                          if (f) stagePeekReplace(d, f);
-                                        }}
-                                      />
-
-                                      {peekReplace && !peekReplacing && (
-                                        <div className="mt-2 rounded-xl border border-[color:var(--c-blue-line)] bg-[color:var(--c-blue-tint)] p-2.5">
-                                          <div className="flex items-center gap-2">
-                                            <FileIcon
-                                              size={14}
-                                              className="shrink-0 text-[color:var(--c-blue)]"
-                                            />
-                                            <div className="min-w-0 flex-1">
-                                              <div className="truncate text-[0.78rem] font-medium text-text-light">
-                                                {peekReplace.file.name}
-                                              </div>
-                                              <div className="mono text-[0.64rem] text-text-dark">
-                                                {V.formatBytes(peekReplace.file.size)} · {t('chưa gửi lên server', 'not sent to server yet')}
-                                              </div>
-                                            </div>
-                                            <button
-                                              onClick={clearPeekReplace}
-                                              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-dark/60 transition hover:bg-danger/10 hover:text-danger"
-                                              title={t('Bỏ file vừa chọn', 'Remove the chosen file')}
-                                            >
-                                              <X size={12} />
-                                            </button>
-                                          </div>
-                                          <button
-                                            onClick={() => doPeekReplace(d, peekReplace.file)}
-                                            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary-main px-3 py-2.5 text-[0.82rem] font-semibold text-[color:var(--c-on-primary)] transition hover:brightness-110"
-                                          >
-                                            <Upload size={14} /> {t('Gửi lên server', 'Send to server')}
-                                          </button>
-                                        </div>
-                                      )}
-
-                                      {peekReplacing && (
-                                        <div className="mt-2 rounded-xl border border-line-soft bg-well p-2.5">
-                                          <div className="mb-1.5 flex items-center gap-1.5 text-[0.72rem] text-text-dark">
-                                            <Loader2 size={12} className="animate-spin" />{' '}
-                                            {t('Đang mã hóa & gửi bản mới…', 'Encrypting & sending the new version…')} {peekReplacePct}%
-                                          </div>
-                                          <div className="h-1 w-full overflow-hidden rounded-full bg-chip-strong">
-                                            <div
-                                              className="h-full bg-primary-main transition-all"
-                                              style={{ width: `${peekReplacePct}%` }}
-                                            />
-                                          </div>
-                                        </div>
-                                      )}
-
-                                      <p className="mt-2 text-[0.66rem] leading-relaxed text-text-dark/70">
-                                        {t(
-                                          'Chỉ mã hóa lại đúng file này. Các mục khác trong thư mục không bị đọc lại, không bị tải lên lại, không đổi vị trí.',
-                                          'Only this file is re-encrypted. Other items in the folder are not re-read, not re-uploaded, and keep their location.'
-                                        )}
-                                      </p>
-                                    </div>
-                                  </>
-                                ) : d.type === 'credential' ? (
-                                  <div>
-                                    <div className="mb-1 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-text-dark/70">
-                                      {t('Tên đăng nhập', 'Username')}
-                                    </div>
-                                    <div className="mb-2 flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2.5">
-                                      <span className="mono min-w-0 flex-1 truncate text-[0.8rem] text-text-light">
-                                        {b.user || '—'}
-                                      </span>
-                                      <button
-                                        onClick={() => {
-                                          void copySecret(b.user, t('Đã copy.', 'Copied.'));
-                                        }}
-                                        className="text-text-dark transition hover:text-text-light"
-                                      >
-                                        <Copy size={13} />
-                                      </button>
-                                    </div>
-                                    <div className="mb-1 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-text-dark/70">
-                                      {t('Mật khẩu', 'Password')}
-                                    </div>
-                                    <div className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2.5">
-                                      <span className="mono min-w-0 flex-1 truncate text-[0.8rem] text-text-light">
-                                        {showPass
-                                          ? b.pass
-                                          : '•'.repeat(Math.min(b.pass.length, 12))}
-                                      </span>
-                                      <button
-                                        onClick={() => setShowPass((s) => !s)}
-                                        className="text-text-dark transition hover:text-text-light"
-                                      >
-                                        {showPass ? <EyeOff size={13} /> : <Eye size={13} />}
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          void copySecret(b.pass, t('Đã copy mật khẩu.', 'Password copied.'));
-                                        }}
-                                        className="text-text-dark transition hover:text-text-light"
-                                      >
-                                        <Copy size={13} />
-                                      </button>
-                                    </div>
-                                    {b.note && (
-                                      <div className="mt-2 whitespace-pre-wrap rounded-xl border border-line bg-well px-3 py-2.5 text-[0.78rem] leading-relaxed text-text-light">
-                                        {b.note}
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <div className="max-h-[200px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-well px-3 py-2.5 text-[0.78rem] leading-relaxed text-text-light">
-                                    {b.note || t('Ghi chú trống', 'Empty note')}
-                                  </div>
-                                )}
-
-                                {d.type === 'file' && (
-                                  <>
-                                    <button
-                                      onClick={() => askDownloadItem(d)}
-                                      className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary-main px-4 py-2.5 text-[0.84rem] font-semibold text-[color:var(--c-on-primary)] shadow-[0_10px_24px_-16px_var(--c-primary-glow-strong)] transition hover:brightness-110"
-                                    >
-                                      <Download size={15} /> {t('Giải mã & tải xuống', 'Decrypt & download')}
-                                    </button>
-                                    <p className="mt-2 text-[0.66rem] leading-relaxed text-text-dark/70">
-                                      {t(
-                                        'File được giải mã trong RAM ngay trên máy bạn. Bản rõ không được ghi xuống đĩa của bất kỳ ai khác.',
-                                        'The file is decrypted in RAM right on your device. The plain copy is never written to anyone else’s disk.'
-                                      )}
-                                    </p>
-                                  </>
-                                )}
-                              </div>
-                            )}
+                            {open && renderPeek(d)}
                           </div>
                         );
                       })}
@@ -3936,102 +4018,128 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
                     {/* dạng lưới: icon nhỏ + tên dưới, gọn như Windows Explorer — không khung/nền để đỡ chiếm chỗ */}
                     {viewMode === 'grid' && (
-                      <div className="mt-2 grid grid-cols-4 gap-x-1 gap-y-2.5 sm:grid-cols-5 md:grid-cols-6">
+                      // grid-flow-row-dense: phần xổ chiếm cả hàng ngay dưới ô vừa bấm, các ô sau lấp chỗ trống phía trên
+                      <div className="mt-2 grid grid-flow-row-dense grid-cols-4 gap-x-1 gap-y-2.5 sm:grid-cols-5 md:grid-cols-6">
                         {visibleFolders.map((f) => {
                           // chế độ chọn: bấm vào ô là chọn / bỏ chọn cả thư mục (như ô tích ở dạng danh sách)
                           const ids = selectMode ? idsOfFolder(f.id) : [];
                           const inner = ids.length - 1;
                           const all = selectMode && ids.every((id) => picked.includes(id));
                           const some = selectMode && !all && ids.some((id) => picked.includes(id));
+                          const open = !selectMode && expandedId === f.id;
                           return (
-                            <div key={f.id} className={`grid-tile ${all || some ? 'is-picked' : ''}`}>
-                              <button
-                                onClick={() => {
-                                  if (selectMode) {
-                                    pickItems(ids);
-                                    return;
-                                  }
-                                  guardLeave(() => {
-                                    setCurrentFolder(f.id);
-                                    setQuery('');
-                                    setError('');
-                                  });
-                                }}
-                                className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
-                                title={whenTip(f.name, f.createdAt, f.updatedAt)}
-                              >
-                                <div className="grid h-9 w-9 shrink-0 place-items-center">
-                                  <Folder size={26} className="text-accent-main" />
-                                </div>
-                                <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
-                                  {f.name}
-                                </div>
-                                {f.createdAt > 0 && (
-                                  <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(f.createdAt)}</div>
-                                )}
-                              </button>
-                              {selectMode && (
-                                <input
-                                  type="checkbox"
-                                  checked={all}
-                                  ref={(el) => {
-                                    if (el) el.indeterminate = some;
+                            <Fragment key={f.id}>
+                              <div className={`grid-tile ${all || some ? 'is-picked' : ''} ${open ? 'is-open' : ''}`}>
+                                <button
+                                  onClick={() => {
+                                    if (selectMode) {
+                                      pickItems(ids);
+                                      return;
+                                    }
+                                    guardLeave(() => {
+                                      setCurrentFolder(f.id);
+                                      setQuery('');
+                                      setError('');
+                                    });
                                   }}
-                                  onChange={() => pickItems(ids)}
-                                  className="pick-box grid-tile-box"
-                                  title={
-                                    inner
-                                      ? t(`Chọn cả thư mục này (${inner} mục bên trong)`, `Select this whole folder (${inner} items inside)`)
-                                      : t('Chọn thư mục này', 'Select this folder')
-                                  }
-                                />
-                              )}
-                            </div>
+                                  className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
+                                  title={whenTip(f.name, f.createdAt, f.updatedAt)}
+                                >
+                                  <div className="grid h-9 w-9 shrink-0 place-items-center">
+                                    <Folder size={26} className="text-accent-main" />
+                                  </div>
+                                  <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
+                                    {f.name}
+                                  </div>
+                                  {q && (
+                                    <div className="w-full truncate text-[0.56rem] leading-none text-text-dark/60">
+                                      {folderPaths.get(f.id) ?? t('Két', 'Vault')}
+                                    </div>
+                                  )}
+                                  {f.createdAt > 0 && (
+                                    <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(f.createdAt)}</div>
+                                  )}
+                                </button>
+                                {selectMode ? (
+                                  <input
+                                    type="checkbox"
+                                    checked={all}
+                                    ref={(el) => {
+                                      if (el) el.indeterminate = some;
+                                    }}
+                                    onChange={() => pickItems(ids)}
+                                    className="pick-box grid-tile-box"
+                                    title={
+                                      inner
+                                        ? t(`Chọn cả thư mục này (${inner} mục bên trong)`, `Select this whole folder (${inner} items inside)`)
+                                        : t('Chọn thư mục này', 'Select this folder')
+                                    }
+                                  />
+                                ) : (
+                                  // như 2 nút bút chì / chuyển ở dạng danh sách: bấm để xổ hàng thư mục bên dưới
+                                  <button
+                                    onClick={() => setExpandedId(open ? null : f.id)}
+                                    aria-expanded={open}
+                                    className="grid-tile-more"
+                                    title={t('Đổi tên, chuyển thư mục', 'Rename, move folder')}
+                                    aria-label={t('Đổi tên, chuyển thư mục', 'Rename, move folder')}
+                                  >
+                                    <MoreHorizontal size={13} />
+                                  </button>
+                                )}
+                              </div>
+                              {open && <div className="col-span-full">{renderFolderRow(f)}</div>}
+                            </Fragment>
                           );
                         })}
                         {visibleItems.map((d) => {
                           const fm = parseFileMeta(d.type, d.bodyText);
                           const isPicked = selectMode && picked.includes(d.id);
+                          const open = expandedId === d.id;
                           return (
-                            <div key={d.id} className={`grid-tile ${isPicked ? 'is-picked' : ''}`}>
-                              <button
-                                onClick={() => {
-                                  if (selectMode) {
-                                    pickItems([d.id]);
-                                    return;
-                                  }
-                                  setError('');
-                                  setShowPass(false);
-                                  setActive(d);
-                                  setScreen('detail');
-                                }}
-                                className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
-                                title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
-                              >
-                                {d.type === 'file' && d.thumb ? (
-                                  <Thumb item={d} mime={fm.mime} />
-                                ) : (
-                                  <div className="grid h-9 w-9 shrink-0 place-items-center">
-                                    <ItemIcon type={d.type} mime={fm.mime} size={26} />
+                            <Fragment key={d.id}>
+                              <div className={`grid-tile ${isPicked ? 'is-picked' : ''} ${open ? 'is-open' : ''}`}>
+                                <button
+                                  onClick={() => toggleExpand(d, open)}
+                                  aria-expanded={open}
+                                  className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
+                                  title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
+                                >
+                                  {d.type === 'file' && d.thumb ? (
+                                    <Thumb item={d} mime={fm.mime} />
+                                  ) : (
+                                    <div className="grid h-9 w-9 shrink-0 place-items-center">
+                                      <ItemIcon type={d.type} mime={fm.mime} size={26} />
+                                    </div>
+                                  )}
+                                  <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
+                                    {d.titleText}
                                   </div>
+                                  {q && (
+                                    <div className="w-full truncate text-[0.56rem] leading-none text-text-dark/60">{pathOfItem(d)}</div>
+                                  )}
+                                  {d.createdAt > 0 && (
+                                    <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(d.createdAt)}</div>
+                                  )}
+                                </button>
+                                {selectMode && (
+                                  <input
+                                    type="checkbox"
+                                    checked={isPicked}
+                                    onChange={() => pickItems([d.id])}
+                                    className="pick-box grid-tile-box"
+                                    title={t('Chọn mục này', 'Select this item')}
+                                  />
                                 )}
-                                <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
-                                  {d.titleText}
+                              </div>
+                              {/* xổ tại chỗ y như dạng danh sách: hàng đầu mục (bấm để thu gọn) + phần xem nhanh */}
+                              {open && (
+                                <div data-row="item" data-open="1" className="row-card is-open col-span-full px-1">
+                                  <div className="flex w-full min-w-0 items-center gap-1">{renderRowHead(d, true)}</div>
+                                  {renderPeek(d)}
                                 </div>
-                                {d.createdAt > 0 && (
-                                  <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(d.createdAt)}</div>
-                                )}
-                              </button>
-                              {selectMode && (
-                                <input
-                                  type="checkbox"
-                                  checked={isPicked}
-                                  onChange={() => pickItems([d.id])}
-                                  className="pick-box grid-tile-box"
-                                  title={t('Chọn mục này', 'Select this item')}
-                                />
                               )}
-                            </div>
+                            </Fragment>
                           );
                         })}
                       </div>

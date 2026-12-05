@@ -1,5 +1,12 @@
 # Két Kín - trang thái ban chay
 
+## v50 (2026-12-05) — dạng lưới làm được như dạng danh sách
+- Bấm 1 ô ở dạng lưới: xổ ngay bên dưới (cả hàng) đúng phần xem nhanh của dạng danh sách; bấm lại ô, hoặc mũi tên ở đầu phần xổ, để thu gọn. Trước đây lưới nhảy sang màn chi tiết, không thu gọn được. Lưới dùng chung code với danh sách (renderRowHead / renderPeek / renderFolderRow) nên 2 dạng không lệch nhau nữa.
+- Ô thư mục ở lưới có nút ⋯: xổ hàng thư mục (đổi tên, chuyển) như ở danh sách. Khi tìm kiếm, ô lưới hiện cả đường dẫn như danh sách.
+- Chế độ Chọn có nút Đổi tên: tick đúng 1 mục hoặc 1 thư mục là đổi tên được, ở cả 2 dạng.
+- Bật Chọn thì thu gọn mục đang xổ. File lớn (>40MB) trong phần xổ có nút Mở chi tiết để xem trước.
+- Bỏ thanh tiêu đề "Két ×" ở màn két (trùng nút Khóa; trong thư mục đã có đường dẫn và nút Back của Telegram). Màn cài đặt / chi tiết vẫn giữ.
+
 ## v49 (2026-12-05) — ô tích ở dạng lưới
 - Chế độ Chọn ở dạng lưới giờ có ô tích góc trên trái mỗi ô (như dạng danh sách); bấm vào ô là chọn / bỏ chọn, không mở mục. Thư mục: chọn cả thư mục và mọi thứ bên trong, chọn một phần thì ô tích hiện gạch ngang. Ô đã chọn tô xanh.
 
