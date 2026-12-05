@@ -36,6 +36,8 @@ function readHash(): URLSearchParams {
 const params = readHash();
 /** Đang chạy trong Telegram (Telegram gắn #tgWebApp… vào URL lúc mở Mini App). */
 export const inTelegram: boolean = /(^|[#&])tgWebApp/.test(location.hash);
+/** Loại app Telegram đang mở Mini App: 'tdesktop', 'android', 'ios', 'weba'… ('' khi ngoài Telegram). */
+export const tgPlatform: string = inTelegram ? params.get('tgWebAppPlatform') || '' : '';
 const version = params.get('tgWebAppVersion') || '6.0';
 const isIframe = (() => {
   try {

@@ -55,7 +55,7 @@ import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
-import { tg } from '../lib/telegram';
+import { tg, tgPlatform } from '../lib/telegram';
 import StoragePlan from './StoragePlan';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
@@ -644,6 +644,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   // bảng "Thêm vào két" mở từ nút + nổi
   const [addSheet, setAddSheet] = useState(false);
+  // Telegram Desktop bỏ qua tải xuống kiểu <a download> → file đã giải mã chờ người dùng bấm "Lưu vào máy…"
+  const [pendingSaves, setPendingSaves] = useState<{ id: number; blob: Blob; name: string; saved: boolean }[]>([]);
+  const saveSeq = useRef(0);
   const [folderName, setFolderName] = useState('');
   // gọn danh sách: chỉ hiện 3 dòng, mũi tên xổ ra phần còn lại (xổ ra tối đa 10 dòng, hơn thì cuộn)
   // chuyển thư mục: chọn 1 thư mục khác làm cha (hoặc về gốc két)
@@ -1805,6 +1808,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     // xóa mọi thứ đã giải mã khỏi state: tên thư mục, nháp, nội dung file, ô soạn dở
     persistedFiles.current.clear();
     setPending([]);
+    setPendingSaves([]);
     setFolders([]);
     setFileUrl('');
     setFileText('');
@@ -2095,8 +2099,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       ),
       async () => {
         const { blob, name } = await V.decryptFile(d);
-        downloadBlob(blob, name);
-        setToast(t('Đã giải mã và tải xuống trên máy bạn.', 'Decrypted and downloaded to your device.'));
+        if (downloadBlob(blob, name)) setToast(t('Đã giải mã và tải xuống trên máy bạn.', 'Decrypted and downloaded to your device.'));
       }
     );
   }
@@ -2104,8 +2107,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   async function doDownloadActive() {
     if (!active || active.type !== 'file') return;
     const { blob, name } = await V.decryptFile(active);
-    downloadBlob(blob, name);
-    setToast(t('Đã giải mã và tải xuống trên máy bạn.', 'Decrypted and downloaded to your device.'));
+    if (downloadBlob(blob, name)) setToast(t('Đã giải mã và tải xuống trên máy bạn.', 'Decrypted and downloaded to your device.'));
   }
 
   /** Thay đúng 1 file: chỉ file này bị mã hóa & tải lại, các file khác trong thư mục không đụng tới. */
@@ -2326,7 +2328,41 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     return `${name}.${ext || 'bin'}`;
   }
 
-  function downloadBlob(blob: Blob, filename: string) {
+  /**
+   * Telegram Desktop (Windows) chạy app trong WebView2 và lặng lẽ bỏ qua tải xuống kiểu <a download>:
+   * file giải mã xong không đi đâu cả. Ở đó dùng hộp "Lưu thành…" của hệ điều hành
+   * (showSaveFilePicker) — phải mở từ một cú bấm mới nên file chờ trong hộp "Lưu vào máy".
+   */
+  const useSavePicker = tgPlatform === 'tdesktop' && 'showSaveFilePicker' in window;
+
+  /** true = đã tải xuống ngay; false = đang chờ người dùng bấm "Lưu vào máy…" */
+  function downloadBlob(blob: Blob, filename: string): boolean {
+    if (useSavePicker) {
+      const id = ++saveSeq.current;
+      setPendingSaves((q) => [...q, { id, blob, name: safeName(filename), saved: false }]);
+      return false;
+    }
+    anchorDownload(blob, filename);
+    return true;
+  }
+
+  async function saveWithPicker(id: number) {
+    const p = pendingSaves.find((x) => x.id === id);
+    if (!p) return;
+    type Picker = (o: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+    try {
+      const handle = await (window as unknown as { showSaveFilePicker: Picker }).showSaveFilePicker({ suggestedName: p.name });
+      const w = await (handle as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable();
+      await w.write(p.blob);
+      await w.close();
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return; // người dùng bấm Hủy
+      anchorDownload(p.blob, p.name); // hộp lưu bị chặn: thử cách thường
+    }
+    setPendingSaves((q) => q.map((x) => (x.id === id ? { ...x, saved: true } : x)));
+  }
+
+  function anchorDownload(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -4425,6 +4461,49 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         >
                           <Plus size={24} strokeWidth={2} />
                         </button>
+                      </div>
+                    )}
+                    {pendingSaves.length > 0 && (
+                      <div className="fixed inset-0 z-50 flex items-end justify-center">
+                        <button
+                          onClick={() => setPendingSaves([])}
+                          aria-label={t('Đóng', 'Close')}
+                          className="absolute inset-0 bg-[color:var(--c-scrim)]"
+                        />
+                        <div className="kk-sheet relative m-2.5 w-full max-w-md rounded-[1.75rem] px-4 pb-3.5 pt-2.5">
+                          <div aria-hidden className="mx-auto h-1 w-10 rounded-full bg-chip-strong" />
+                          <h2 className="mx-1 mb-1 mt-3.5 font-title text-[1.3rem] font-semibold text-text-light">
+                            {t('Lưu vào máy', 'Save to your computer')}
+                          </h2>
+                          <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                            {t(
+                              'Đã giải mã trên máy bạn. Bấm "Lưu…" để chọn thư mục lưu file.',
+                              'Decrypted on your device. Press "Save…" to choose where to put the file.'
+                            )}
+                          </p>
+                          <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto">
+                            {pendingSaves.map((p) => (
+                              <div key={p.id} className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-[0.8rem] font-medium text-text-light">{p.name}</div>
+                                  <div className="text-[0.68rem] text-text-dark">{V.formatBytes(p.blob.size)}</div>
+                                </div>
+                                {p.saved ? (
+                                  <span className="flex items-center gap-1 text-[0.76rem] text-text-dark">
+                                    <Check size={14} /> {t('Đã lưu', 'Saved')}
+                                  </span>
+                                ) : (
+                                  <button onClick={() => void saveWithPicker(p.id)} className="kk-pill-btn kk-sel-export shrink-0">
+                                    <Download size={15} /> {t('Lưu…', 'Save…')}
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                          <button onClick={() => setPendingSaves([])} className="kk-pill-btn mt-3 w-full justify-center">
+                            {t('Xong', 'Done')}
+                          </button>
+                        </div>
                       </div>
                     )}
                     {addSheet && (
