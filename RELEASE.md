@@ -136,6 +136,10 @@ Pages nối thẳng vào kho GitHub công khai, build lại mỗi lần `main` �
 - `SKIP_DEPENDENCY_INSTALL=1` + `npm ci`: cài đúng theo `package-lock.json` (lockfile duy nhất của kho —
   không để Pages tự chọn trình cài khác, ra thư viện khác, ra mã băm khác).
 - Root in ở cuối nhật ký build của Pages phải trùng root trong `release/release-manifest.json` của commit đó.
+- Đẩy thẳng lên `main`, đừng đẩy nhánh trước rồi mới gộp vào `main`: Pages dựng commit đó một lần cho nhánh
+  (bản xem thử) rồi bỏ qua khi `main` trỏ tới cùng commit → ketkin.app vẫn chạy bản cũ. Commit rỗng
+  (`--allow-empty`) cũng không làm Pages dựng lại. Sau mỗi lần đẩy, chạy `scripts/verify-release.mjs --url
+  https://ketkin.app` để chắc bản mới đã lên.
 
 ### Khi nối API
 
