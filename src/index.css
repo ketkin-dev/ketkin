@@ -512,7 +512,7 @@ h1, h2, h3, h4 {
     background: #1a2422;
   }
   .kk-sq-label {
-    font-size: 0.6rem;
+    font-size: 0.68rem;
     letter-spacing: 0.08em;
     color: rgba(237, 230, 211, 0.6);
   }
@@ -540,6 +540,23 @@ h1, h2, h3, h4 {
     background: rgba(181, 232, 120, 0.06);
     color: var(--c-primary-light);
     transition: background 0.18s ease;
+  }
+  /* đồng bộ, cài đặt cạnh nút khóa: cùng cỡ, viền nhạt hơn */
+  .kk-icon-btn {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.65rem;
+    height: 2.65rem;
+    border-radius: 0.85rem;
+    border: 1px solid var(--c-line);
+    background: var(--c-field-bg);
+    color: var(--c-text-main);
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+  .kk-icon-btn:hover {
+    background: var(--c-chip-strong);
+    color: var(--c-text-light);
   }
   .kk-lock-btn:hover {
     background: rgba(181, 232, 120, 0.13);
@@ -597,6 +614,11 @@ h1, h2, h3, h4 {
   .kk-pill-btn:hover {
     border-color: var(--c-line-strong);
     color: var(--c-text-light);
+  }
+  .kk-pill-icon {
+    width: 2.5rem;
+    justify-content: center;
+    padding: 0;
   }
   .kk-pill-btn.is-on {
     border-color: rgba(181, 232, 120, 0.4);

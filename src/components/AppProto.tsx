@@ -564,6 +564,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     const yr = d.getFullYear() === new Date().getFullYear() ? '' : `/${String(d.getFullYear()).slice(2)}`;
     return `${p(d.getHours())}:${p(d.getMinutes())} ${day}${yr}`;
   };
+  /** giờ gọn cho thẻ lưới: hôm nay chỉ hiện giờ, ngày khác chỉ hiện ngày (đủ cả 2 ở chú thích khi rê chuột) */
+  const tileWhen = (ts: number) => {
+    const d = new Date(ts);
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
+    const yr = d.getFullYear() === now.getFullYear() ? '' : `/${String(d.getFullYear()).slice(2)}`;
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}${yr}`;
+  };
   const [meta, setMeta] = useState<V.VaultRecord | null>(() => V.loadVault());
   /** mở két ra bản cũ hơn bản máy này đã thấy — chờ người dùng quyết */
   const [rollback, setRollback] = useState<{ got: number; seen: number } | null>(null);
@@ -3701,9 +3710,33 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         -top-4 bù đúng lề trong py-4 của khung cuộn: top-0 làm thanh này trượt xuống
                         16px và che mép trên của mục đầu danh sách */}
                     {/* đầu két: nhãn mã hóa — bên phải nút khóa két (logo đã có ở thanh trên cùng) */}
-                    <div className="hide-typing mb-4 flex items-center gap-2.5">
+                    <div className="hide-typing mb-4 flex items-center gap-2">
                       <span className="kk-e2e-pill">{t('Mã hóa đầu-cuối', 'End-to-end encrypted')}</span>
                       <div className="flex-1" />
+                      {sync.state !== 'off' && (
+                        <button
+                          onClick={() => void Sync.syncNow()}
+                          className={`kk-icon-btn ${syncOk ? '' : 'text-danger'}`}
+                          title={`${t('Đồng bộ', 'Sync')}: ${syncLabel}`}
+                          aria-label={`${t('Đồng bộ', 'Sync')}: ${syncLabel}`}
+                        >
+                          {sync.state === 'syncing' ? (
+                            <RefreshCw size={16} className="animate-spin" />
+                          ) : syncOk ? (
+                            <Cloud size={16} />
+                          ) : (
+                            <CloudOff size={16} />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => guardLeave(openSettings)}
+                        className="kk-icon-btn"
+                        title={t('Cài đặt', 'Settings')}
+                        aria-label={t('Cài đặt', 'Settings')}
+                      >
+                        <Settings size={16} />
+                      </button>
                       <button
                         onClick={() => guardLeave(doLock)}
                         className="kk-lock-btn"
@@ -3771,32 +3804,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             : t('tự khóa: tắt', 'auto-lock: off')}
                         </button>
                       </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {sync.state !== 'off' && (
-                          <button
-                            onClick={() => void Sync.syncNow()}
-                            className={`vault-chip shrink-0 ${syncOk ? '' : 'text-danger'}`}
-                            title={`${t('Đồng bộ', 'Sync')}: ${syncLabel}`}
-                            aria-label={`${t('Đồng bộ', 'Sync')}: ${syncLabel}`}
-                          >
-                            {sync.state === 'syncing' ? (
-                              <RefreshCw size={12} className="animate-spin" />
-                            ) : syncOk ? (
-                              <Cloud size={12} />
-                            ) : (
-                              <CloudOff size={12} />
-                            )}
-                          </button>
-                        )}
-                        <button
-                          onClick={() => guardLeave(openSettings)}
-                          className="vault-chip shrink-0"
-                          title={t('Cài đặt', 'Settings')}
-                          aria-label={t('Cài đặt', 'Settings')}
-                        >
-                          <Settings size={12} />
-                        </button>
-                      </div>
                     </div>
 
                     {/* ô tìm: cả bề ngang như bản mô phỏng */}
@@ -3843,10 +3850,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </div>
                       <button
                         onClick={cycleSort}
-                        className={`kk-pill-btn ml-auto ${sortMode !== 'default' ? 'is-on' : ''}`}
-                        title={t('Bấm để đổi cách sắp xếp', 'Click to change sort order')}
+                        className={`kk-pill-btn kk-pill-icon ml-auto ${sortMode !== 'default' ? 'is-on' : ''}`}
+                        title={`${t('Sắp xếp', 'Sort')}: ${SORT_LABEL[lang][sortMode]} — ${t('bấm để đổi', 'click to change')}`}
+                        aria-label={`${t('Sắp xếp', 'Sort')}: ${SORT_LABEL[lang][sortMode]}`}
                       >
-                        <ArrowUpDown size={13} /> {SORT_LABEL[lang][sortMode]}
+                        <ArrowUpDown size={16} />
                       </button>
                       <button
                         onClick={() => {
@@ -4039,7 +4047,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   title={whenTip(f.name, f.createdAt, f.updatedAt)}
                                 >
                                   <div className="kk-sq folder-badge grid place-items-center">
-                                    <Folder size={42} className="text-accent-main" />
+                                    <svg aria-hidden="true" width="46" height="46" viewBox="0 0 24 24">
+                                      <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#7DBF4A" />
+                                      <path d="M3 10.2a1.6 1.6 0 0 1 1.6-1.6h14.8a1.6 1.6 0 0 1 1.6 1.6V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#C4F08A" />
+                                    </svg>
                                   </div>
                                   <div className="kk-folder-name mt-1 w-full truncate text-[0.78rem] font-semibold leading-tight">
                                     {f.name}
@@ -4102,16 +4113,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                     {d.type === 'file' && d.thumb ? (
                                       <Thumb item={d} mime={fm.mime} fill />
                                     ) : (
-                                      <div className="flex flex-col items-center gap-1.5">
-                                        <ItemIcon type={d.type} mime={fm.mime} size={30} />
-                                        <span className="kk-sq-label">
-                                          {d.type === 'file'
-                                            ? kindLabel(d.titleText, fm.mime)
-                                            : d.type === 'credential'
-                                              ? t('TÀI KHOẢN', 'ACCOUNT')
-                                              : t('GHI CHÚ', 'NOTE')}
-                                        </span>
-                                      </div>
+                                      <span className="kk-sq-label">
+                                        {d.type === 'file'
+                                          ? kindLabel(d.titleText, fm.mime)
+                                          : d.type === 'credential'
+                                            ? t('TÀI KHOẢN', 'ACCOUNT')
+                                            : t('GHI CHÚ', 'NOTE')}
+                                      </span>
                                     )}
                                   </div>
                                   <div className="mt-1 w-full truncate text-[0.78rem] font-medium leading-tight text-text-light">
@@ -4126,7 +4134,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       : d.type === 'credential'
                                         ? t('Tài khoản', 'Account')
                                         : t('Ghi chú', 'Note')}
-                                    {d.createdAt > 0 && <> · {shortWhen(d.createdAt)}</>}
+                                    {d.createdAt > 0 && <> · {tileWhen(d.createdAt)}</>}
                                   </div>
                                 </button>
                                 {selectMode && (
