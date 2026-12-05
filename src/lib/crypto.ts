@@ -6,6 +6,7 @@
 import { argon2id } from '@noble/hashes/argon2';
 import { generateMnemonic, validateMnemonic } from '@scure/bip39';
 import { wordlist as bip39Wordlist } from '@scure/bip39/wordlists/english';
+import { tr } from './i18n';
 
 const enc = new TextEncoder();
 
@@ -340,6 +341,6 @@ export async function attackAttempt(
     await unlockWithPassword(blob, passwordGuess);
     return { ok: true, error: '' };
   } catch {
-    return { ok: false, error: 'Mã xác thực GCM sai — không có mật khẩu đúng thì không mở được.' };
+    return { ok: false, error: tr('Mã xác thực GCM sai — không có mật khẩu đúng thì không mở được.', 'Wrong GCM authentication tag — it cannot be opened without the right password.') };
   }
 }

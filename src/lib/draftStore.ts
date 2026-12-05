@@ -11,6 +11,7 @@
  */
 
 import type { Cipher, StoredBlob } from './vaultStore';
+import { tr } from './i18n';
 
 const DB_NAME = 'ketkin.drafts.v1';
 const DB_VERSION = 1;
@@ -60,7 +61,7 @@ function openDb(): Promise<IDBDatabase> {
     if (!db.objectStoreNames.contains(BLOB_STORE)) db.createObjectStore(BLOB_STORE);
   };
   req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error ?? new Error('không mở được kho nháp'));
+  req.onerror = () => reject(req.error ?? new Error(tr('không mở được kho nháp', 'could not open the draft store')));
   dbPromise = promise;
   return promise;
 }
@@ -75,7 +76,7 @@ async function run<T>(
   const t = db.transaction(store, mode);
   const req = run(t.objectStore(store));
   req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error ?? new Error('lỗi kho nháp'));
+  req.onerror = () => reject(req.error ?? new Error(tr('lỗi kho nháp', 'draft store error')));
   return promise;
 }
 

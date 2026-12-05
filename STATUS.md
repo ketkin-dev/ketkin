@@ -1,5 +1,25 @@
 # Két Kín - trang thái ban chay
 
+## v35 (2026-12-05) — dịch đầy đủ tiếng Anh
+- Quét bằng TypeScript AST mọi chuỗi có dấu tiếng Việt không nằm trong `t()`: 170 chỗ.
+  Đã dịch hết phần người dùng thấy; còn lại là bản tiếng Việt đã có bản tiếng Anh song
+  song (nhãn sắp xếp, dữ liệu mẫu demo) hoặc nhãn nút "Chuyển sang tiếng Việt".
+- `src/lib/i18n.ts` mới: `tr(vi, en)` cho phần ngoài React (lib/*.ts, hàm ngoài
+  component); `App.tsx` gọi `setLibLang(lang)` mỗi lần render.
+- Đã dịch:
+  - màn két: hàng chờ, ô soạn ghi chú / tài khoản, tiêu đề nút, "(file rỗng)", xem trước
+    file mới, ghi chú khi thay file;
+  - hộp thoại chuyển thư mục, chuyển nhiều mục, rời trang khi đang gõ dở;
+  - file `.txt` khi xuất ghi chú (tiêu đề, nhãn, tên file, định dạng ngày);
+  - bảng "góc nhìn server" và trang JSON của nó; nhân tiện sửa cho đúng với thực tế
+    (cây thư mục đã nằm trong chỉ mục mã hóa, file có khóa riêng, có khóa công khai
+    đăng nhập) thay vì mô tả cũ;
+  - mọi thông báo lỗi trong `vaultStore.ts`, `crypto.ts`, `draftStore.ts`.
+- Kiểm tra trong trình duyệt ở chế độ English: màn mở két, két, ô soạn, hàng chờ, gửi,
+  chuyển thư mục, chọn nhiều + chuyển, Cài đặt, bảng server, Demo kỹ thuật — không còn
+  chữ tiếng Việt (trừ tên người trong initData mẫu). Chuyển lại tiếng Việt vẫn đúng.
+- Root mới: `3224b90b…fc36` (92 file), `verify-release` khớp hoàn toàn.
+
 ## v34 (2026-12-05) — vá lỗ hổng trong công cụ build (npm audit fix)
 - `npm audit fix` (không `--force`): 6 lỗ hổng (2 trung bình, 4 cao) trong công cụ build
   (`browserslist`, `brace-expansion`, `@babel/core`…) → 0. Chỉ đổi `package-lock.json`,

@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 import * as V from '../lib/vaultStore';
 import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
+import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
@@ -79,8 +80,8 @@ type PendingItem =
 
 function pendingName(p: PendingItem): string {
   if (p.kind === 'file') return p.file.name;
-  if (p.kind === 'cred') return p.title || p.user || 'Tài khoản';
-  return p.title || 'Ghi chú';
+  if (p.kind === 'cred') return p.title || p.user || tr('Tài khoản', 'Account');
+  return p.title || tr('Ghi chú', 'Note');
 }
 
 function pendingBodyText(p: PendingItem): string {
@@ -270,7 +271,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((res, rej) => {
     const fr = new FileReader();
     fr.onload = () => res(String(fr.result ?? ''));
-    fr.onerror = () => rej(fr.error ?? new Error('đọc ảnh lỗi'));
+    fr.onerror = () => rej(fr.error ?? new Error(tr('đọc ảnh lỗi', 'could not read the image')));
     fr.readAsDataURL(blob);
   });
 }
@@ -999,7 +1000,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     let revoked = '';
     let cancelled = false;
     (async () => {
-      setPeekLoading('Đang giải mã trên máy bạn…');
+      setPeekLoading(tr('Đang giải mã trên máy bạn…', 'Decrypting on your device…'));
       try {
         const { blob, meta: pm } = await V.decryptFile(expandedItem);
         if (cancelled) return;
@@ -1188,7 +1189,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   }, [decoded, q]);
 
   const pathOfItem = (d: Decoded): string =>
-    (d.parentId && folderPaths.get(d.parentId)) || 'Két';
+    (d.parentId && folderPaths.get(d.parentId)) || tr('Két', 'Vault');
 
   // ---- sắp xếp: mặc định = thư mục A→Z, mục mới nhất trước (như cũ) ----
   const visibleFolders = useMemo(() => {
@@ -1247,8 +1248,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     0
   );
   const sendLabel = pending.length
-    ? `Gửi ${pending.length} mục lên server`
-    : 'Chưa có gì trong hàng chờ';
+    ? t(`Gửi ${pending.length} mục lên server`, `Send ${pending.length} item(s) to the server`)
+    : t('Chưa có gì trong hàng chờ', 'Nothing in the queue yet');
 
   // chặn đóng tab / tải lại khi đang gõ dở chữ chưa đưa vào hàng chờ
   // (hàng chờ thì đã lưu nháp xuống máy, đóng tab vẫn còn)
@@ -2353,31 +2354,41 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (texts.length) {
       setBusy(t('Đang kết xuất ghi chú…', 'Exporting notes…'));
       const lines: string[] = [
-        'KETKIN — GHI CHÚ & TÀI KHOẢN',
-        `Ngày: ${new Date().toLocaleString('vi-VN')}`,
-        `Số mục: ${texts.length}`,
+        t('KETKIN — GHI CHÚ & TÀI KHOẢN', 'KETKIN — NOTES & ACCOUNTS'),
+        `${t('Ngày', 'Date')}: ${new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}`,
+        `${t('Số mục', 'Items')}: ${texts.length}`,
         '',
       ];
       texts.forEach((r, i) => {
         const dir = folderOf(r.parentId);
         const b = parseBody(r.type, r.bodyText);
-        lines.push(`${i + 1}. [${r.type === 'credential' ? 'Tài khoản' : 'Ghi chú'}] ${dir ? `${dir}/` : ''}${r.titleText}`);
+        lines.push(`${i + 1}. [${r.type === 'credential' ? t('Tài khoản', 'Account') : t('Ghi chú', 'Note')}] ${dir ? `${dir}/` : ''}${r.titleText}`);
         if (r.type === 'credential') {
-          lines.push(`   Đăng nhập: ${b.user}`);
-          lines.push(`   Mật khẩu: ${b.pass}`);
+          lines.push(`   ${t('Đăng nhập', 'Login')}: ${b.user}`);
+          lines.push(`   ${t('Mật khẩu', 'Password')}: ${b.pass}`);
         }
-        if (b.note) lines.push(`   Nội dung: ${b.note}`);
+        if (b.note) lines.push(`   ${t('Nội dung', 'Content')}: ${b.note}`);
         lines.push('');
       });
       if (files.length) {
-        lines.push(`— Kèm ${files.length} file gốc đã tải xuống cùng định dạng ban đầu:`);
+        lines.push(
+          t(
+            `— Kèm ${files.length} file gốc đã tải xuống cùng định dạng ban đầu:`,
+            `— Plus ${files.length} original file(s), downloaded in their original format:`
+          )
+        );
         files.forEach((r) => lines.push(`   • ${folderOf(r.parentId) ? `${folderOf(r.parentId)}/` : ''}${r.titleText}`));
         lines.push('');
       }
-      lines.push('— File này được giải mã và tạo ngay trên máy bạn. Server không nhận được bản này.');
+      lines.push(
+        t(
+          '— File này được giải mã và tạo ngay trên máy bạn. Server không nhận được bản này.',
+          '— This file was decrypted and created on your device. The server never receives it.'
+        )
+      );
       downloadBlob(
         new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }),
-        `ket-kin-ghi-chu-${new Date().toISOString().slice(0, 10)}.txt`
+        `${t('ket-kin-ghi-chu', 'ketkin-notes')}-${new Date().toISOString().slice(0, 10)}.txt`
       );
     }
 
@@ -3163,8 +3174,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                     className="pick-box disabled:opacity-30"
                                     title={
                                       inner
-                                        ? `Chọn cả thư mục này (${inner} mục bên trong)`
-                                        : 'Chọn thư mục này'
+                                        ? t(`Chọn cả thư mục này (${inner} mục bên trong)`, `Select this whole folder (${inner} items inside)`)
+                                        : t('Chọn thư mục này', 'Select this folder')
                                     }
                                   />
                                 </label>
@@ -3238,7 +3249,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                               setError('');
                             }}
                             className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-text-dark/40 transition hover:bg-primary/10 hover:text-primary-light"
-                            title="Chuyển thư mục này vào thư mục khác"
+                            title={t('Chuyển thư mục này vào thư mục khác', 'Move this folder into another folder')}
                           >
                             <FolderInput size={13} />
                           </button>
@@ -3266,7 +3277,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   checked={picked.includes(d.id)}
                                   onChange={() => pickItems([d.id])}
                                   className="pick-box ml-2"
-                                  title="Chọn mục này để xuất"
+                                  title={t('Chọn mục này', 'Select this item')}
                                 />
                               )}
                               <button
@@ -3422,7 +3433,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       (peekReplace ? peekReplace.kind : peekKind) === 'text' && (
                                         <pre className="mono max-h-[260px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-well p-3 text-[0.72rem] leading-relaxed text-text-main">
                                           {(peekReplace ? peekReplace.text : peekText) ||
-                                            '(file rỗng)'}
+                                            t('(file rỗng)', '(empty file)')}
                                         </pre>
                                       )}
 
@@ -3750,7 +3761,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         <div className="mb-2 flex items-center justify-between">
                           <span className="flex items-center gap-1.5 text-[0.72rem] uppercase tracking-[0.12em] text-text-dark">
                             {addType === 'credential' ? <KeyRound size={12} /> : <FileText size={12} />}{' '}
-                            {addType === 'credential' ? 'Tài khoản mới' : 'Ghi chú mới'}
+                            {addType === 'credential' ? t('Tài khoản mới', 'New account') : t('Ghi chú mới', 'New note')}
                           </span>
                           <button
                             onClick={() => {
@@ -3761,24 +3772,24 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                               setFPass('');
                             }}
                             className="grid h-6 w-6 place-items-center rounded-md text-text-dark/60 transition hover:bg-chip-strong hover:text-text-light"
-                            title="Đóng ô soạn"
+                            title={t('Đóng ô soạn', 'Close the editor')}
                           >
                             <X size={12} />
                           </button>
                         </div>
                         <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg border border-line bg-well p-1">
-                          {(['note', 'credential'] as const).map((t) => (
+                          {(['note', 'credential'] as const).map((ty) => (
                             <button
-                              key={t}
+                              key={ty}
                               onClick={() => {
-                                setAddType(t);
+                                setAddType(ty);
                                 setError('');
                               }}
                               className={`rounded-md py-1.5 text-[0.74rem] transition ${
-                                addType === t ? 'bg-chip-strong text-text-light' : 'text-text-dark'
+                                addType === ty ? 'bg-chip-strong text-text-light' : 'text-text-dark'
                               }`}
                             >
-                              {t === 'note' ? 'Ghi chú' : 'Tài khoản / mật khẩu'}
+                              {ty === 'note' ? t('Ghi chú', 'Note') : t('Tài khoản / mật khẩu', 'Account / password')}
                             </button>
                           ))}
                         </div>
@@ -3843,8 +3854,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         >
                           <Plus size={15} />{' '}
                           {addType === 'credential'
-                            ? 'Thêm tài khoản vào hàng chờ'
-                            : 'Thêm ghi chú vào hàng chờ'}
+                            ? t('Thêm tài khoản vào hàng chờ', 'Add account to the queue')
+                            : t('Thêm ghi chú vào hàng chờ', 'Add note to the queue')}
                         </button>
                       </div>
                     )}
@@ -3876,11 +3887,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <div className="mb-1 flex items-center justify-between text-[0.7rem] text-text-dark">
                             <span className="text-text-light">
                               {pending.filter((p) => p.kind === 'file').length} file ·{' '}
-                              {pending.filter((p) => p.kind === 'note').length} ghi chú
+                              {pending.filter((p) => p.kind === 'note').length} {t('ghi chú', 'note(s)')}
                               {pending.some((p) => p.kind === 'cred') && (
                                 <>
                                   {' '}
-                                  · {pending.filter((p) => p.kind === 'cred').length} tài khoản
+                                  · {pending.filter((p) => p.kind === 'cred').length} {t('tài khoản', 'account(s)')}
                                 </>
                               )}
                             </span>
@@ -3909,14 +3920,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                     {p.kind === 'file'
                                       ? `${V.formatBytes(p.file.size)} · ${kindLabel(p.file.name, p.file.type)}`
                                       : p.kind === 'cred'
-                                        ? `tài khoản · ${p.user || 'chưa có tên đăng nhập'}`
-                                        : `ghi chú · ${p.body.length} ký tự`}
+                                        ? `${t('tài khoản', 'account')} · ${p.user || t('chưa có tên đăng nhập', 'no login yet')}`
+                                        : `${t('ghi chú', 'note')} · ${p.body.length} ${t('ký tự', 'characters')}`}
                                   </div>
                                 </div>
                                 <button
                                   onClick={() => removePending(p.key)}
                                   className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-dark/60 transition hover:bg-danger/10 hover:text-danger"
-                                  title="Bỏ khỏi hàng chờ"
+                                  title={t('Bỏ khỏi hàng chờ', 'Remove from the queue')}
                                 >
                                   <X size={12} />
                                 </button>
@@ -4143,7 +4154,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         {stagedPreview && (
                           <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-[color:var(--c-blue-line)] bg-[color:var(--c-blue-tint)] px-2.5 py-2 text-[0.68rem] font-medium text-[color:var(--c-blue)]">
                             <Eye size={12} className="shrink-0" />
-                            Đang xem trước file mới — chưa gửi lên server
+                            {t('Đang xem trước file mới — chưa gửi lên server', 'Previewing the new file — not sent to the server yet')}
                           </div>
                         )}
 
@@ -4170,7 +4181,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
                         {!fileLoading && viewKind === 'text' && (
                           <pre className="mono max-h-[300px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-well p-3 text-[0.74rem] leading-relaxed text-text-main">
-                            {viewText || '(file rỗng)'}
+                            {viewText || t('(file rỗng)', '(empty file)')}
                           </pre>
                         )}
 
@@ -4266,8 +4277,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           )}
 
                           <p className="mt-2 text-[0.66rem] leading-relaxed text-text-dark/70">
-                            Chỉ mã hóa lại đúng file này. Các mục khác trong thư mục không bị đọc
-                            lại, không bị tải lên lại, không đổi vị trí.
+                            {t(
+                              'Chỉ mã hóa lại đúng file này. Các mục khác trong thư mục không bị đọc lại, không bị tải lên lại, không đổi vị trí.',
+                              'Only this file is re-encrypted. Other items in the folder are not re-read, not re-uploaded and do not move.'
+                            )}
                           </p>
                         </div>
 
@@ -4425,8 +4438,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             </div>
 
             <p className="mb-3 text-[0.76rem] leading-relaxed text-text-dark">
-              Không có tên thư mục, không có tên file, không có nội dung, không có mật khẩu, không có
-              seed, không có DEK. Chỉ ciphertext, kích thước file và 2 khóa đã bọc.
+              {t(
+                'Không có tên thư mục, không có tên file, không có nội dung, không có mật khẩu, không có seed, không có DEK. Chỉ có ciphertext, kích thước đã làm tròn, lớp bọc khóa két bằng 12 từ và khóa công khai đăng nhập.',
+                'No folder names, no file names, no content, no password, no seed, no DEK. Only ciphertext, rounded-up sizes, the vault key wrapped by the 12 words, and the public sign-in key.'
+              )}
             </p>
 
             <pre
@@ -4437,34 +4452,46 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             </pre>
 
             <div className="mt-3 rounded-xl border border-danger/20 bg-danger/[0.05] p-3 text-[0.74rem] leading-relaxed text-text-dark">
-              <span className="font-medium text-danger">Thử phá xem:</span> đổi 1 ký tự trong
-              <span className="mono"> title_enc</span> rồi mở lại một mục — mục đó sẽ không giải mã
-              được (GCM phát hiện sửa đổi). File cũng vậy: sửa 1 byte trong 1 khối là khối đó hỏng.
+              <span className="font-medium text-danger">{t('Thử phá xem:', 'Try to break it:')}</span>{' '}
+              {t(
+                'sửa 1 ký tự trong khối index đã lưu rồi mở lại két — két báo dữ liệu bị sửa (GCM phát hiện). File cũng vậy: sửa 1 byte trong 1 khối là khối đó không giải mã được.',
+                'change 1 character in the stored index block and reopen the vault — it reports the data was tampered with (GCM detects it). Files too: change 1 byte in a chunk and that chunk no longer decrypts.'
+              )}
             </div>
           </div>
 
           <div className="panel mt-4 p-4 sm:p-5">
             <h3 className="mb-2 flex items-center gap-2 text-[0.9rem] font-semibold text-text-light">
-              <ShieldCheck size={15} className="text-primary-main" /> Điều gì xảy ra ở mỗi bước
+              <ShieldCheck size={15} className="text-primary-main" /> {t('Điều gì xảy ra ở mỗi bước', 'What happens at each step')}
             </h3>
             <ul className="space-y-2 text-[0.78rem] leading-relaxed text-text-dark">
               <li>
-                <span className="text-text-light">Tạo thư mục:</span> chỉ tên thư mục được mã hóa
-                (AES-GCM) và một <span className="mono">parent_id</span> ngẫu nhiên. Server thấy cây
-                cấu trúc, không thấy tên.
+                <span className="text-text-light">{t('Tạo thư mục:', 'Create a folder:')}</span>{' '}
+                {t(
+                  'tên thư mục và vị trí của nó trong cây đều nằm trong chỉ mục két đã mã hóa (AES-GCM). Server không thấy tên, cũng không thấy cây thư mục.',
+                  'the folder name and its place in the tree both live inside the encrypted vault index (AES-GCM). The server sees neither the name nor the folder tree.'
+                )}
               </li>
               <li>
-                <span className="text-text-light">Tải file:</span> file cắt khối 2MB → mỗi khối mã
-                hóa bằng DEK (IV riêng) → mới ghi xuống máy. Tên file, loại file (MIME) cũng nằm trong
-                phần đã mã hóa.
+                <span className="text-text-light">{t('Tải file:', 'Upload a file:')}</span>{' '}
+                {t(
+                  'file cắt khối 2MB → mỗi khối mã hóa bằng khóa riêng của file (IV riêng) → mới ghi xuống máy. Tên file, loại file (MIME) cũng nằm trong phần đã mã hóa.',
+                  'the file is cut into 2MB chunks → each chunk is encrypted with the file’s own key (unique IV) → only then written to disk. The file name and type (MIME) are encrypted too.'
+                )}
               </li>
               <li>
-                <span className="text-text-light">Xem lại:</span> giải mã trong RAM → tạo URL tạm →
-                đóng là mất. Không có bản rõ nào nằm trên đĩa.
+                <span className="text-text-light">{t('Xem lại:', 'View it again:')}</span>{' '}
+                {t(
+                  'giải mã trong RAM → tạo URL tạm → đóng là mất. Không có bản rõ nào nằm trên đĩa.',
+                  'decrypted in RAM → temporary URL → gone when closed. No plaintext ever sits on disk.'
+                )}
               </li>
               <li>
-                <span className="text-text-light">Mất Telegram:</span> đăng nhập acc mới → nhập 12 từ
-                → cây thư mục + toàn bộ file mở lại, dữ liệu chưa từng rời dạng mã hóa.
+                <span className="text-text-light">{t('Mất Telegram:', 'Lose Telegram:')}</span>{' '}
+                {t(
+                  'đăng nhập acc mới → nhập 12 từ → cây thư mục + toàn bộ file mở lại, dữ liệu chưa từng rời dạng mã hóa.',
+                  'sign in with a new account → enter the 12 words → the folder tree and every file open again; the data never left its encrypted form.'
+                )}
               </li>
             </ul>
           </div>
@@ -4477,19 +4504,21 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           <div className="w-full max-w-sm rounded-2xl border border-accent/35 bg-surface-main p-4 shadow-2xl">
             <div className="mb-1 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[0.95rem] font-semibold text-text-light">
-                <FolderInput size={16} className="text-accent-light" /> Chuyển thư mục
+                <FolderInput size={16} className="text-accent-light" /> {t('Chuyển thư mục', 'Move folder')}
               </div>
               <button
                 onClick={() => setMoveSrc(null)}
                 className="grid h-7 w-7 place-items-center rounded-lg text-text-dark/60 transition hover:text-text-light"
-                title="Đóng"
+                title={t('Đóng', 'Close')}
               >
                 <X size={14} />
               </button>
             </div>
             <p className="mb-2 text-[0.76rem] leading-relaxed text-text-dark">
-              “{moveSrc.name}” sẽ thành thư mục con của chỗ bạn chọn. File và thư mục con bên trong
-              đi theo, không mất gì.
+              {t(
+                `“${moveSrc.name}” sẽ thành thư mục con của chỗ bạn chọn. File và thư mục con bên trong đi theo, không mất gì.`,
+                `“${moveSrc.name}” will become a subfolder of the place you pick. Files and subfolders inside move with it; nothing is lost.`
+              )}
             </p>
             <div className="mb-3 max-h-64 space-y-1.5 overflow-auto pr-1">
               <button
@@ -4500,7 +4529,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     : 'border-line bg-chip-faint text-text-dark hover:text-text-light'
                 }`}
               >
-                <Folder size={14} className="text-accent-main" /> Gốc két (ra ngoài cùng)
+                <Folder size={14} className="text-accent-main" /> {t('Gốc két (ra ngoài cùng)', 'Vault root (top level)')}
               </button>
               {moveTargets.map((t) => (
                 <button
@@ -4518,7 +4547,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               ))}
               {moveTargets.length === 0 && (
                 <p className="px-1 py-2 text-[0.74rem] text-text-dark/70">
-                  Chưa có thư mục nào khác để chuyển vào. Chỉ chuyển được ra gốc két.
+                  {t('Chưa có thư mục nào khác để chuyển vào. Chỉ chuyển được ra gốc két.', 'There is no other folder to move into. It can only go to the vault root.')}
                 </p>
               )}
             </div>
@@ -4526,13 +4555,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               onClick={doMoveFolder}
               className="mb-2 w-full rounded-xl bg-primary-main px-3 py-2.5 text-[0.84rem] font-semibold text-[#04120c]"
             >
-              Chuyển tới đây
+              {t('Chuyển tới đây', 'Move here')}
             </button>
             <button
               onClick={() => setMoveSrc(null)}
               className="w-full rounded-xl border border-line px-3 py-2 text-[0.78rem] text-text-dark transition hover:text-text-light"
             >
-              Hủy
+              {t('Hủy', 'Cancel')}
             </button>
           </div>
         </div>
@@ -4544,20 +4573,22 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           <div className="w-full max-w-sm rounded-2xl border border-[color:var(--c-blue-line)] bg-surface-main p-4 shadow-2xl">
             <div className="mb-1 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[0.95rem] font-semibold text-text-light">
-                <FolderInput size={16} className="text-[color:var(--c-blue)]" /> Di chuyển{' '}
-                {picked.length} mục
+                <FolderInput size={16} className="text-[color:var(--c-blue)]" />{' '}
+                {t(`Di chuyển ${picked.length} mục`, `Move ${picked.length} item(s)`)}
               </div>
               <button
                 onClick={() => setBulkMoveOpen(false)}
                 className="grid h-7 w-7 place-items-center rounded-lg text-text-dark/60 transition hover:text-text-light"
-                title="Đóng"
+                title={t('Đóng', 'Close')}
               >
                 <X size={14} />
               </button>
             </div>
             <p className="mb-2 text-[0.76rem] leading-relaxed text-text-dark">
-              Chọn thư mục đích. File, ghi chú và thư mục con bên trong đi theo, không mất gì, không
-              mã hóa lại.
+              {t(
+                'Chọn thư mục đích. File, ghi chú và thư mục con bên trong đi theo, không mất gì, không mã hóa lại.',
+                'Pick the destination folder. Files, notes and subfolders inside move along; nothing is lost or re-encrypted.'
+              )}
             </p>
             <div className="mb-3 max-h-64 space-y-1.5 overflow-auto pr-1">
               <button
@@ -4568,7 +4599,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     : 'border-line bg-chip-faint text-text-dark hover:text-text-light'
                 }`}
               >
-                <Folder size={14} className="text-accent-main" /> Gốc két (ra ngoài cùng)
+                <Folder size={14} className="text-accent-main" /> {t('Gốc két (ra ngoài cùng)', 'Vault root (top level)')}
               </button>
               {bulkTargets.map((t) => (
                 <button
@@ -4586,7 +4617,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               ))}
               {bulkTargets.length === 0 && (
                 <p className="px-1 py-2 text-[0.74rem] text-text-dark/70">
-                  Không còn thư mục nào khác để chuyển vào. Chỉ chuyển được ra gốc két.
+                  {t('Không còn thư mục nào khác để chuyển vào. Chỉ chuyển được ra gốc két.', 'There is no other folder to move into. Items can only go to the vault root.')}
                 </p>
               )}
             </div>
@@ -4594,13 +4625,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               onClick={doBulkMove}
               className="mb-2 w-full rounded-xl bg-primary-main px-3 py-2.5 text-[0.84rem] font-semibold text-[color:var(--c-on-primary)]"
             >
-              Chuyển {picked.length} mục tới đây
+              {t(`Chuyển ${picked.length} mục tới đây`, `Move ${picked.length} item(s) here`)}
             </button>
             <button
               onClick={() => setBulkMoveOpen(false)}
               className="w-full rounded-xl border border-line px-3 py-2 text-[0.78rem] text-text-dark transition hover:text-text-light"
             >
-              Hủy
+              {t('Hủy', 'Cancel')}
             </button>
           </div>
         </div>
@@ -4611,16 +4642,20 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         <div className="fixed inset-0 z-50 grid place-items-center bg-scrim p-4">
           <div className="w-full max-w-sm rounded-2xl border border-accent/35 bg-surface-main p-4 shadow-2xl">
             <div className="mb-1.5 flex items-center gap-1.5 text-[0.95rem] font-semibold text-text-light">
-              <AlertTriangle size={16} className="text-accent-light" /> Chưa gửi lên server
+              <AlertTriangle size={16} className="text-accent-light" /> {t('Chưa gửi lên server', 'Not sent to the server yet')}
             </div>
             <p className="mb-1 text-[0.78rem] leading-relaxed text-text-dark">
-              {addType === 'credential' ? 'Tài khoản' : 'Ghi chú'} đang gõ dở chưa được đưa vào hàng
-              chờ.
+              {addType === 'credential'
+                ? t('Tài khoản đang gõ dở chưa được đưa vào hàng chờ.', 'The account you are typing has not been added to the queue.')
+                : t('Ghi chú đang gõ dở chưa được đưa vào hàng chờ.', 'The note you are typing has not been added to the queue.')}
               {pending.length > 0 &&
-                ` ${pending.length} mục trong hàng chờ thì đã lưu nháp trên máy, không mất.`}
+                t(
+                  ` ${pending.length} mục trong hàng chờ thì đã lưu nháp trên máy, không mất.`,
+                  ` The ${pending.length} item(s) in the queue are saved as a local draft and won’t be lost.`
+                )}
             </p>
             <p className="mb-3 text-[0.7rem] text-text-dark/70">
-              Rời đi bây giờ là mất phần chữ đang gõ dở.
+              {t('Rời đi bây giờ là mất phần chữ đang gõ dở.', 'Leaving now loses the text you are typing.')}
             </p>
             <button
               className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary-main px-3 py-2.5 text-[0.84rem] font-semibold text-[#04120c] disabled:opacity-60"
@@ -4633,7 +4668,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               }}
             >
               {busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-              Gửi ngay rồi tiếp tục
+              {t('Gửi ngay rồi tiếp tục', 'Send now, then continue')}
             </button>
             <button
               className="mb-2 w-full rounded-xl border border-line px-3 py-2.5 text-[0.82rem] text-text-dark transition hover:text-text-light"
@@ -4648,13 +4683,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                 run();
               }}
             >
-              Bỏ chữ đang gõ
+              {t('Bỏ chữ đang gõ', 'Discard the typed text')}
             </button>
             <button
               className="w-full rounded-xl px-3 py-2 text-[0.78rem] text-text-dark/70 transition hover:text-text-light"
               onClick={() => setLeaveAsk(null)}
             >
-              Ở lại trang này
+              {t('Ở lại trang này', 'Stay on this page')}
             </button>
           </div>
         </div>

@@ -29,6 +29,7 @@ import {
   KDF_PARAMS,
   type KdfParams,
 } from './crypto';
+import { tr } from './i18n';
 import {
   deriveAuthSecret,
   authPublicKey,
@@ -238,13 +239,13 @@ async function newFileKey(): Promise<{ key: CryptoKey; raw: Uint8Array }> {
 
 /** Khóa file được bọc bằng DEK của két, gắn với đúng (mục, phiên bản blob) — server chỉ thấy ciphertext. */
 async function wrapFileKey(raw: Uint8Array, itemId: string, blobId: string): Promise<Cipher> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   return seal(dekKey, raw, fileKeyAad(itemId, blobId));
 }
 
 /** File cũ (chưa có keyWrap) vẫn đọc được bằng DEK của két — không cần migrate dữ liệu. */
 async function fileKeyOf(item: VaultItem): Promise<CryptoKey> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   if (!item.keyWrap) return dekKey;
   return importRawKey(await open(dekKey, item.keyWrap, fileKeyAad(item.id, item.blobId ?? item.id)));
 }
@@ -288,7 +289,7 @@ async function openChunks(
   onProgress?: (done: number, total: number) => void
 ): Promise<ArrayBuffer[]> {
   if (stored.parts.length !== expectedParts) {
-    throw new Error('số khối không khớp — dữ liệu file đã bị sửa');
+    throw new Error(tr('số khối không khớp — dữ liệu file đã bị sửa', 'chunk count mismatch — the file data was tampered with'));
   }
   const out: ArrayBuffer[] = [];
   for (let i = 0; i < stored.parts.length; i++) {
@@ -526,7 +527,7 @@ export async function hasDeviceTrust(vaultId: string): Promise<boolean> {
 /** Ném ra khi máy chưa có DeviceTrust cho két này — mật khẩu không thể mở được, phải dùng seed. */
 export class DeviceNotTrustedError extends Error {
   constructor() {
-    super('Máy này chưa được kích hoạt bằng seed — mật khẩu không mở được ở đây.');
+    super(tr('Máy này chưa được kích hoạt bằng seed — mật khẩu không mở được ở đây.', 'This device has not been activated with the 12 words — the password cannot open the vault here.'));
     this.name = 'DeviceNotTrustedError';
   }
 }
@@ -577,7 +578,7 @@ export function accountInfo(): AccountInfo | null {
 
 /** Ký thử thách đăng nhập của server. Ném lỗi nếu chưa có khóa đăng nhập trong RAM. */
 export function signAuth(purpose: AuthPurpose, audience: string, nonce: string): { pub: string; sig: string } {
-  if (!authSecret) throw new Error('Chưa có khóa đăng nhập — mở két bằng 12 từ trên máy này một lần.');
+  if (!authSecret) throw new Error(tr('Chưa có khóa đăng nhập — mở két bằng 12 từ trên máy này một lần.', 'No sign-in key yet — open the vault with the 12 words on this device once.'));
   return signAuthChallenge(authSecret, purpose, audience, nonce);
 }
 
@@ -592,7 +593,7 @@ export function needsDevicePassword(): boolean {
 
 /** Đặt mật khẩu cho THIẾT BỊ NÀY sau khi vừa mở két bằng seed trên máy mới. */
 export async function setDevicePassword(vaultId: string, password: string): Promise<void> {
-  if (!pendingDekRaw) throw new Error('Không có két đang chờ đặt mật khẩu — mở két bằng seed trước.');
+  if (!pendingDekRaw) throw new Error(tr('Không có két đang chờ đặt mật khẩu — mở két bằng seed trước.', 'No vault is waiting for a password — open it with the 12 words first.'));
   const saltPw = randomBytes(16);
   const kekP = await kekFromPassword(canonicalPw(password), saltPw);
   await putDeviceTrust(vaultId, {
@@ -648,7 +649,12 @@ export class VaultRollbackError extends Error {
   got: number;
   seen: number;
   constructor(got: number, seen: number) {
-    super(`Két đang ở phiên bản ${got}, máy này đã thấy phiên bản ${seen}.`);
+    super(
+      tr(
+        `Két đang ở phiên bản ${got}, máy này đã thấy phiên bản ${seen}.`,
+        `The vault is at version ${got}, but this device has already seen version ${seen}.`
+      )
+    );
     this.name = 'VaultRollbackError';
     this.got = got;
     this.seen = seen;
@@ -658,7 +664,7 @@ export class VaultRollbackError extends Error {
 /** Mở khóa được (đúng mật khẩu/seed) nhưng chỉ mục két không qua kiểm tra toàn vẹn. */
 export class VaultTamperedError extends Error {
   constructor() {
-    super('Chỉ mục két đã bị sửa hoặc hỏng — không giải mã được.');
+    super(tr('Chỉ mục két đã bị sửa hoặc hỏng — không giải mã được.', 'The vault index was tampered with or is damaged — it cannot be decrypted.'));
     this.name = 'VaultTamperedError';
   }
 }
@@ -742,9 +748,9 @@ async function writeVault(v: VaultRecord): Promise<void> {
  * Két định dạng cũ (chỉ mục dạng rõ) được mã hóa nguyên khối ngay tại đây.
  */
 export async function openIndex(opts: { acceptRollback?: boolean } = {}): Promise<void> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const d = readDisk();
-  if (!d) throw new Error('chưa có két');
+  if (!d) throw new Error(tr('chưa có két', 'no vault yet'));
   const seen = seenRev(d.vaultId);
 
   if (!d.index) {
@@ -785,22 +791,22 @@ export function serverView(): string {
   const acct = accountInfo();
   const vault = {
     account_id: acct
-      ? `${acct.accountId} (= SHA-256 của khóa công khai sinh từ 12 từ — không phải ID Telegram)`
-      : '(mở két bằng 12 từ trên máy này một lần để tính)',
+      ? `${acct.accountId} ${tr('(= SHA-256 của khóa công khai sinh từ 12 từ — không phải ID Telegram)', '(= SHA-256 of the public key derived from the 12 words — not a Telegram ID)')}`
+      : tr('(mở két bằng 12 từ trên máy này một lần để tính)', '(open the vault with the 12 words on this device once to compute it)'),
     vault_id: d.vaultId,
     seed_kdf: d.seedKdf
       ? `${d.seedKdf.algo} (t=${d.seedKdf.t}, m=${d.seedKdf.m}KB, p=${d.seedKdf.p})`
-      : 'legacy SHA-256 không salt — chưa nâng cấp, lần mở két tiếp theo bằng seed sẽ tự nâng',
+      : tr('legacy SHA-256 không salt — chưa nâng cấp, lần mở két tiếp theo bằng seed sẽ tự nâng', 'legacy unsalted SHA-256 — not upgraded yet; the next unlock with the 12 words upgrades it'),
     salt_seed_b64: d.saltSeed ?? null,
     wrap_seed: d.wrapSeed,
-    wrap_pw: 'KHÔNG CÓ Ở ĐÂY — sống riêng trong DeviceTrust của từng máy, không đồng bộ',
-    ...(d.wrapPw ? { legacy_wrap_pw_chua_don: '(két cũ còn sót, sẽ tự dời khi mở bằng mật khẩu/seed)' } : {}),
+    wrap_pw: tr('KHÔNG CÓ Ở ĐÂY — sống riêng trong DeviceTrust của từng máy, không đồng bộ', 'NOT HERE — kept separately in each device’s DeviceTrust, never synced'),
+    ...(d.wrapPw ? { legacy_wrap_pw_chua_don: tr('(két cũ còn sót, sẽ tự dời khi mở bằng mật khẩu/seed)', '(left over from an old vault; moved automatically on the next unlock)') } : {}),
   };
   const knows = {
     folder_names: null,
     folder_tree: null,
     item_types: null,
-    item_count: 'chỉ ước lượng thô qua kích thước chỉ mục (đã đệm)',
+    item_count: tr('chỉ ước lượng thô qua kích thước chỉ mục (đã đệm)', 'only a rough guess from the (padded) index size'),
     timestamps: null,
     file_names: null,
     exact_file_sizes: null,
@@ -819,7 +825,7 @@ export function serverView(): string {
     return JSON.stringify(
       {
         vault,
-        index: 'DẠNG CŨ — cây thư mục, loại mục, thời gian còn lộ; mở két 1 lần để mã hóa nguyên khối',
+        index: tr('DẠNG CŨ — cây thư mục, loại mục, thời gian còn lộ; mở két 1 lần để mã hóa nguyên khối', 'OLD FORMAT — folder tree, item types and times still visible; open the vault once to encrypt it as one block'),
         folders: (v.folders ?? []).map((f) => ({ id: f.id, parent_id: f.parentId })),
         items: (v.items ?? []).map((i) => ({
           id: i.id,
@@ -853,17 +859,17 @@ export function serverView(): string {
         iv: d.index.iv,
         bytes: Math.floor((d.index.ct.length * 3) / 4),
         rev: d.rev,
-        note: 'thư mục + mục + loại + thời gian + kích thước thật nằm hết trong khối này; rev nằm trong AAD',
+        note: tr('thư mục + mục + loại + thời gian + kích thước thật nằm hết trong khối này; rev nằm trong AAD', 'folders + items + types + times + real sizes all live inside this block; rev is in the AAD'),
       },
       blobs: indexCache
         ? blobs
-        : '(khóa két nên trang này không liệt kê — server vẫn thấy: id ngẫu nhiên + kích thước đã đệm)',
+        : tr('(khóa két nên trang này không liệt kê — server vẫn thấy: id ngẫu nhiên + kích thước đã đệm)', '(vault locked, so this page cannot list them — the server still sees random ids + padded sizes)'),
       server_still_sees: [
-        'khóa công khai đăng nhập (sinh từ 12 từ) — không biết đó là ai trên Telegram',
-        'vault_id và phần đầu để mở két (lớp bọc seed)',
-        'rev = số lần ghi két',
-        'kích thước chỉ mục và từng blob — đã làm tròn (Padmé), không phải số byte thật',
-        'số blob và thời điểm tải lên / ghi két',
+        tr('khóa công khai đăng nhập (sinh từ 12 từ) — không biết đó là ai trên Telegram', 'the public sign-in key (derived from the 12 words) — not who it is on Telegram'),
+        tr('vault_id và phần đầu để mở két (lớp bọc seed)', 'vault_id and the unlock header (the 12-word wrap)'),
+        tr('rev = số lần ghi két', 'rev = number of vault writes'),
+        tr('kích thước chỉ mục và từng blob — đã làm tròn (Padmé), không phải số byte thật', 'size of the index and each blob — rounded up (Padmé), not the real byte count'),
+        tr('số blob và thời điểm tải lên / ghi két', 'number of blobs and upload / write times'),
       ],
       server_knows: knows,
     },
@@ -939,7 +945,7 @@ async function unwrapByPassword(
   wrap: Cipher,
   legacyKdf: boolean
 ): Promise<{ dekRaw: Uint8Array; canonical: boolean }> {
-  let lastErr: unknown = new Error('sai mật khẩu');
+  let lastErr: unknown = new Error(tr('sai mật khẩu', 'wrong password'));
   for (const form of passwordForms(password)) {
     try {
       const kek = legacyKdf ? await legacyKekFromPassword(form, salt) : await kekFromPassword(form, salt);
@@ -1113,9 +1119,9 @@ async function migrateSeedKdf(dekRaw: Uint8Array, seed: string): Promise<void> {
 /* ------------------------------ thư mục -------------------------------- */
 
 export async function createFolder(name: string, parentId: string | null): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
 
   const id = newId();
   const folder: VaultFolder = {
@@ -1140,7 +1146,7 @@ export const NAME_MAX = 120;
 export function cleanName(raw: string): string {
   // eslint-disable-next-line no-control-regex
   const s = raw.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!s) throw new Error('tên không được để trống');
+  if (!s) throw new Error(tr('tên không được để trống', 'the name cannot be empty'));
   return [...s].slice(0, NAME_MAX).join('');
 }
 
@@ -1149,11 +1155,11 @@ export function cleanName(raw: string): string {
  * rồi chỉ mục két được mã hóa lại nguyên khối với rev mới. Tên dạng rõ không ghi xuống đâu.
  */
 export async function renameFolder(id: string, name: string): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const f = meta.folders.find((x) => x.id === id);
-  if (!f) throw new Error('không tìm thấy thư mục');
+  if (!f) throw new Error(tr('không tìm thấy thư mục', 'folder not found'));
   f.name = await seal(dekKey, enc.encode(cleanName(name)), folderAad(f.id, 'name'));
   f.updatedAt = Date.now();
   await saveVault(meta);
@@ -1165,11 +1171,11 @@ export async function renameFolder(id: string, name: string): Promise<VaultRecor
  * giải mã hay mã hóa lại — chỉ trường tiêu đề. "Tạo lúc" giữ nguyên, ghi nhận "Cập nhật".
  */
 export async function renameItem(id: string, title: string): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const it = meta.items.find((x) => x.id === id);
-  if (!it) throw new Error('không tìm thấy mục');
+  if (!it) throw new Error(tr('không tìm thấy mục', 'item not found'));
   it.title = await seal(dekKey, enc.encode(cleanName(title)), itemAad(it, 'title'));
   it.updatedAt = Date.now();
   await saveVault(meta);
@@ -1179,14 +1185,14 @@ export async function renameItem(id: string, title: string): Promise<VaultRecord
 /** Chuyển thư mục sang thư mục cha khác (null = gốc két). Không cho thả vào chính nó / con của nó. */
 export async function moveFolder(id: string, newParentId: string | null): Promise<VaultRecord> {
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const f = meta.folders.find((x) => x.id === id);
-  if (!f) throw new Error('không tìm thấy thư mục');
+  if (!f) throw new Error(tr('không tìm thấy thư mục', 'folder not found'));
   if (newParentId) {
     if (descendantFolderIds(meta, id).includes(newParentId)) {
-      throw new Error('không chuyển được vào chính nó hoặc thư mục con của nó');
+      throw new Error(tr('không chuyển được vào chính nó hoặc thư mục con của nó', 'a folder cannot be moved into itself or one of its subfolders'));
     }
-    if (!meta.folders.some((x) => x.id === newParentId)) throw new Error('thư mục đích không tồn tại');
+    if (!meta.folders.some((x) => x.id === newParentId)) throw new Error(tr('thư mục đích không tồn tại', 'the destination folder does not exist'));
   }
   f.parentId = newParentId;
   await saveVault(meta);
@@ -1196,11 +1202,11 @@ export async function moveFolder(id: string, newParentId: string | null): Promis
 /** Chuyển 1 mục (file / ghi chú / tài khoản) sang thư mục khác — không đụng nội dung. */
 export async function moveItem(id: string, newParentId: string | null): Promise<VaultRecord> {
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const it = meta.items.find((x) => x.id === id);
-  if (!it) throw new Error('không tìm thấy mục');
+  if (!it) throw new Error(tr('không tìm thấy mục', 'item not found'));
   if (newParentId && !meta.folders.some((x) => x.id === newParentId)) {
-    throw new Error('thư mục đích không tồn tại');
+    throw new Error(tr('thư mục đích không tồn tại', 'the destination folder does not exist'));
   }
   it.parentId = newParentId;
   await saveVault(meta);
@@ -1248,11 +1254,11 @@ export async function readFolderNames(
 
 /** Ghi chú của thư mục: lưu mã hóa, gắn vào đúng thư mục đang đứng. */
 export async function setFolderNote(id: string, note: string): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const f = meta.folders.find((x) => x.id === id);
-  if (!f) throw new Error('không tìm thấy thư mục');
+  if (!f) throw new Error(tr('không tìm thấy thư mục', 'folder not found'));
   f.note = await seal(dekKey, enc.encode(note), folderAad(f.id, 'note'));
   await saveVault(meta);
   return meta;
@@ -1275,7 +1281,7 @@ function descendantFolderIds(meta: VaultRecord, rootId: string): string[] {
 
 export async function deleteFolder(id: string): Promise<VaultRecord> {
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const folderIds = descendantFolderIds(meta, id);
   const doomed = meta.items.filter((i) => i.parentId && folderIds.includes(i.parentId));
   for (const it of doomed) {
@@ -1305,9 +1311,9 @@ export async function addItem(
   body: string,
   parentId: string | null = null
 ): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
 
   const ref = { id: newId(), type };
   meta.items.unshift({
@@ -1323,7 +1329,7 @@ export async function addItem(
 }
 
 export async function readItem(item: VaultItem): Promise<{ title: string; body: string }> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   return {
     title: dec.decode(await open(dekKey, item.title, itemAad(item, 'title'))),
     body: dec.decode(await open(dekKey, item.body, itemAad(item, 'body'))),
@@ -1332,7 +1338,7 @@ export async function readItem(item: VaultItem): Promise<{ title: string; body: 
 
 export async function deleteItem(id: string): Promise<VaultRecord> {
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const target = meta.items.find((i) => i.id === id);
   if (target?.type === 'file') {
     await idbDel(target.blobId ?? target.id);
@@ -1353,9 +1359,9 @@ export async function addFile(
   mimeOverride?: string,
   onProgress?: (done: number, total: number) => void
 ): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
 
   const ref = { id: newId(), type: 'file' as const };
   const id = ref.id;
@@ -1404,11 +1410,11 @@ export async function replaceFile(
   file: File,
   onProgress?: (done: number, total: number) => void
 ): Promise<VaultRecord> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = loadVault();
-  if (!meta) throw new Error('chưa có két');
+  if (!meta) throw new Error(tr('chưa có két', 'no vault yet'));
   const it = meta.items.find((i) => i.id === itemId && i.type === 'file');
-  if (!it) throw new Error('không tìm thấy file');
+  if (!it) throw new Error(tr('không tìm thấy file', 'file not found'));
 
   const version = (it.version ?? 1) + 1;
   const blobId = newBlobId();
@@ -1467,7 +1473,7 @@ export async function purgeExpired(): Promise<void> {
 }
 
 export async function readFileMeta(item: VaultItem): Promise<FileMeta> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const raw = dec.decode(await open(dekKey, item.body, itemAad(item, 'body')));
   try {
     const p = JSON.parse(raw) as Partial<FileMeta>;
@@ -1507,12 +1513,12 @@ export async function decryptFile(
   item: VaultItem,
   onProgress?: (done: number, total: number) => void
 ): Promise<{ blob: Blob; meta: FileMeta; name: string }> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const meta = await readFileMeta(item);
   const key = await fileKeyOf(item);
   const blobId = item.blobId ?? item.id;
   const stored = await idbGet(blobId);
-  if (!stored) throw new Error('không tìm thấy dữ liệu file');
+  if (!stored) throw new Error(tr('không tìm thấy dữ liệu file', 'file data not found'));
   const name = dec.decode(await open(dekKey, item.title, itemAad(item, 'title')));
   const out = await openChunks(key, blobId, stored, meta.parts, onProgress);
   const full = new Blob(out, { type: meta.mime });
@@ -1583,23 +1589,23 @@ const draftBlobId = (key: string) => `draft:${key}`;
 
 /** Hàng chờ nháp (ghi chú, tài khoản, thông tin file) mã hóa thành 1 khối. */
 export async function sealDraftJson(value: unknown): Promise<Cipher> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   return seal(dekKey, enc.encode(JSON.stringify(value)), draftQueueAad());
 }
 
 export async function openDraftJson<T>(c: Cipher): Promise<T> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   return JSON.parse(dec.decode(await open(dekKey, c, draftQueueAad()))) as T;
 }
 
 /** File nháp: mã hóa theo khối bằng DEK, gắn với khóa nháp của nó. */
 export async function sealDraftBlob(key: string, blob: Blob): Promise<StoredBlob> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   return sealChunks(dekKey, draftBlobId(key), blob, undefined, false);
 }
 
 export async function openDraftBlob(key: string, stored: StoredBlob, type: string): Promise<Blob> {
-  if (!dekKey) throw new Error('két đang khóa');
+  if (!dekKey) throw new Error(tr('két đang khóa', 'the vault is locked'));
   const out = await openChunks(dekKey, draftBlobId(key), stored, stored.parts.length);
   return new Blob(out, { type });
 }

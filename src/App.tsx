@@ -19,6 +19,7 @@ import InitDataDemo from './components/InitDataDemo';
 import VaultDemo from './components/VaultDemo';
 import AppProto from './components/AppProto';
 import { LICENSE_NAME, SOURCE_URL } from './lib/project';
+import { setLibLang } from './lib/i18n';
 
 function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
   return (
@@ -79,6 +80,8 @@ export default function App() {
   );
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [lang, setLang] = useState<Lang>(readLang);
+  // thông báo lỗi trong lib/*.ts đọc ngôn ngữ từ đây; đặt ngay lúc render để con đọc đúng
+  setLibLang(lang);
   const t = (vi: string, en: string) => (lang === 'en' ? en : vi);
 
   useEffect(() => {
