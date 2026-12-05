@@ -1,5 +1,19 @@
 # Két Kín - trang thái ban chay
 
+## v47 (2026-12-05) — "Quên máy này"
+- Cài đặt → Quên máy này (chỉ hiện khi máy đã có mật khẩu, hỏi xác nhận): khóa két, xóa DeviceTrust
+  của máy (lớp bọc khóa két bằng mật khẩu + lớp bọc khóa đăng nhập), bỏ luôn wrapPw kiểu cũ nếu còn
+  trong record. Két và file trên máy (đã mã hóa), bản trên server và máy khác giữ nguyên; từ giờ mở
+  két trên máy này phải gõ 12 từ, mở xong được mời đặt mật khẩu mới. Dùng khi cho mượn / bán máy,
+  nghi lộ mật khẩu.
+- Màn mở khóa: máy không có mật khẩu thì mở sẵn ô 12 từ; câu báo lỗi / màn đặt mật khẩu không còn
+  nói "chưa từng đặt mật khẩu".
+- Thử trên bản dev (két thử mới): quên máy → 0 DeviceTrust, két còn, màn khóa ở ô 12 từ; mật khẩu cũ
+  bị từ chối kèm hướng dẫn; 12 từ mở được → đặt mật khẩu mới → vào két; tải lại trang → về ô Mật khẩu.
+- Chưa có: quên một máy KHÁC từ xa. Server không biết máy nào giữ bản két (đó là chủ đích), và
+  bản két trên máy kia vẫn mở được bằng mật khẩu của máy đó khi không có mạng.
+- Root: `cb5246df3ae23758ea1e195fe11f9811254f2294a9b1bb3db74c5b3cce06a862`
+
 ## v46 (2026-12-05) — miễn phí 5GB, chưa mở bán
 - Quyết định: chưa bán gói trả phí; mọi người dùng gói miễn phí 5GB (VPS trống 33GB / 38GB).
   Server: `MAX_VAULT_BYTES_PER_USER=5368709120`, `PAYMENTS_ENABLED` vẫn tắt.

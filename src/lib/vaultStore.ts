@@ -536,6 +536,17 @@ async function putDeviceTrust(vaultId: string, trust: DeviceTrust): Promise<void
   db.close();
 }
 
+async function deleteDeviceTrust(vaultId: string): Promise<void> {
+  const db = await openDb();
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const tx = db.transaction(TRUST_STORE, 'readwrite');
+  tx.objectStore(TRUST_STORE).delete(vaultId);
+  tx.oncomplete = () => resolve();
+  tx.onerror = () => reject(tx.error);
+  await promise;
+  db.close();
+}
+
 /** Máy này đã có sẵn mật khẩu mở két chưa — UI gọi trước khi cho chọn tab "Mật khẩu". */
 export async function hasDeviceTrust(vaultId: string): Promise<boolean> {
   return (await getDeviceTrust(vaultId)) !== undefined;
@@ -697,6 +708,20 @@ export async function changeDevicePassword(
   } finally {
     dekRaw.fill(0);
   }
+}
+
+/**
+ * "Quên máy này": bỏ mật khẩu của máy này (DeviceTrust: lớp bọc DEK bằng mật khẩu + lớp bọc
+ * khóa đăng nhập) rồi khóa két. Dữ liệu két trên máy vẫn còn nguyên (đã mã hóa), bản trên server
+ * và máy khác không đổi — nhưng từ giờ mở két trên máy này phải gõ 12 từ (mở xong có thể đặt
+ * mật khẩu mới). Két bản cũ còn wrapPw nằm trong record cũng bị bỏ luôn.
+ */
+export async function forgetThisDevice(vaultId: string): Promise<void> {
+  await saveChain.catch(() => {});
+  await deleteDeviceTrust(vaultId);
+  const d = readDisk();
+  if (d?.vaultId === vaultId && (d.wrapPw || d.salt || d.pwKdf)) await stripEmbeddedPasswordWrap();
+  lock();
 }
 
 export function lock(): void {

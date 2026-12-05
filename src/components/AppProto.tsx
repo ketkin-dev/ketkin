@@ -597,6 +597,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // Cài đặt → mật khẩu máy này (đổi / đặt). null = chưa biết máy có mật khẩu chưa.
   const [deviceHasPw, setDeviceHasPw] = useState<boolean | null>(null);
   const [cpOpen, setCpOpen] = useState(false);
+  const [forgetAsk, setForgetAsk] = useState(false);
+  // máy chưa có (hoặc vừa quên) mật khẩu: màn mở khóa mở sẵn ô 12 từ
+  useEffect(() => {
+    const id = V.loadVault()?.vaultId;
+    if (id) V.hasDeviceTrust(id).then((has) => !has && setUnlockMode('seed'), () => {});
+  }, []);
   const [cpMode, setCpMode] = useState<'pw' | 'seed'>('pw');
   const [cpCur, setCpCur] = useState('');
   const [cpSeed, setCpSeed] = useState('');
@@ -1597,8 +1603,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       } else if (unlockMode === 'pw' && e instanceof V.DeviceNotTrustedError) {
         setError(
           t(
-            'Máy này chưa từng đặt mật khẩu — bấm "12 từ khóa" ở trên để mở, xong đặt mật khẩu mới cho máy này.',
-            'This device has never set a password — tap "12 words" above to unlock, then set a new password for this device.'
+            'Máy này chưa có mật khẩu (chưa đặt, hoặc đã bấm "Quên máy này") — bấm "12 từ khóa" ở trên để mở, xong đặt mật khẩu mới cho máy này.',
+            'This device has no password (never set, or "Forget this device" was used) — tap "12 words" above to unlock, then set a new password for this device.'
           )
         );
       } else {
@@ -1663,6 +1669,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   /** Mở trang Cài đặt: hỏi trước máy này đã có mật khẩu chưa (đổi hay đặt mới). */
   function openSettings() {
     resetChangePw();
+    setForgetAsk(false);
     setDeviceHasPw(null);
     if (meta) void V.hasDeviceTrust(meta.vaultId).then((has) => {
       setDeviceHasPw(has);
@@ -1700,6 +1707,22 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       setCpErr(e instanceof V.WrongProofError ? e.message : t('Không đổi được mật khẩu. Thử lại.', 'Could not change the password. Try again.'));
     }
     setCpBusy(false);
+  }
+
+  /** Cài đặt → Quên máy này: khóa két, bỏ mật khẩu của máy; lần sau phải mở bằng 12 từ. */
+  async function doForgetDevice() {
+    const vaultId = (V.loadVault() ?? meta)?.vaultId;
+    if (!vaultId) return;
+    setForgetAsk(false);
+    await doLock();
+    try {
+      await V.forgetThisDevice(vaultId);
+      setDeviceHasPw(false);
+      setUnlockMode('seed');
+      setToast(t('Đã quên máy này. Lần sau mở két ở đây phải gõ 12 từ.', 'This device was forgotten. Unlocking here now needs the 12 words.'));
+    } catch {
+      setToast(t('Đã khóa két nhưng chưa bỏ được mật khẩu của máy này — mở lại và thử lần nữa.', 'Locked, but the password could not be removed from this device — unlock and try again.'));
+    }
   }
 
   async function doLock() {
@@ -3065,8 +3088,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             'The vault is open with the 12 words. The new password replaces the old one on this device — the old one will no longer open the vault. Other devices keep their own passwords; your data and 12 words stay the same.'
                           )
                         : t(
-                            'Máy này chưa từng mở két bằng mật khẩu. Đặt 1 mật khẩu riêng cho máy này để lần sau không cần gõ lại 12 từ khóa — mật khẩu này chỉ lưu trên máy, không gửi đi đâu, và máy khác sẽ không tự dùng được nó.',
-                            'This device has never unlocked the vault with a password. Set one just for this device so you won’t need to retype the 12 words next time — it stays on this device only, is never sent anywhere, and other devices can’t use it automatically.'
+                            'Máy này chưa có mật khẩu. Đặt 1 mật khẩu riêng cho máy này để lần sau không cần gõ lại 12 từ khóa — mật khẩu này chỉ lưu trên máy, không gửi đi đâu, và máy khác sẽ không tự dùng được nó.',
+                            'This device has no password. Set one just for this device so you won’t need to retype the 12 words next time — it stays on this device only, is never sent anywhere, and other devices can’t use it automatically.'
                           )}
                     </p>
                     <Field label={t('Mật khẩu cho máy này', 'Password for this device')}>
@@ -4445,6 +4468,42 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </div>
                       )}
                     </section>
+
+                    {deviceHasPw && (
+                      <section className="mb-5">
+                        <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                          <LockKeyhole size={14} /> {t('Quên máy này', 'Forget this device')}
+                        </div>
+                        <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                          {t(
+                            'Bỏ mật khẩu đã lưu trên máy này và khóa két. Từ giờ mở két ở đây phải gõ 12 từ (mở xong đặt lại mật khẩu được). Két và file vẫn còn nguyên, trên máy (đã mã hóa) lẫn trên server; máy khác không bị ảnh hưởng. Dùng khi cho mượn, bán máy, hay nghi người khác biết mật khẩu.',
+                            'Removes the password saved on this device and locks the vault. From now on, unlocking here needs the 12 words (you can set a new password afterwards). Your vault and files stay intact, on this device (encrypted) and on the server; other devices are not affected. Use it when lending or selling the device, or if someone may know the password.'
+                          )}
+                        </p>
+                        {!forgetAsk ? (
+                          <button className="vault-chip" onClick={() => setForgetAsk(true)}>
+                            <LockKeyhole size={12} /> {t('Quên máy này', 'Forget this device')}
+                          </button>
+                        ) : (
+                          <div className="rounded-xl border border-line bg-well-soft p-3">
+                            <p className="mb-2.5 text-[0.74rem] leading-snug text-text-light">
+                              {t(
+                                'Chắc chắn? Bạn cần có 12 từ để mở lại két trên máy này.',
+                                'Are you sure? You will need the 12 words to unlock the vault on this device again.'
+                              )}
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button className={`${btnGhost} !py-2`} onClick={() => setForgetAsk(false)}>
+                                {t('Hủy', 'Cancel')}
+                              </button>
+                              <button className={`${btnPrimary} !py-2`} onClick={() => void doForgetDevice()}>
+                                <LockKeyhole size={14} /> {t('Quên máy này', 'Forget this device')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </section>
+                    )}
 
                     <section className="rounded-xl border border-danger/25 bg-danger/[0.04] p-3">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-danger">
