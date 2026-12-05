@@ -1,5 +1,9 @@
 # Két Kín - trang thái ban chay
 
+## v54h (2026-12-06) — nhớ thư mục lưu cả trên web (Chrome / Edge)
+- Mở ketkin.app ngoài Telegram, trình duyệt có showDirectoryPicker (Chrome / Edge máy tính): xuất nhiều file (≥2, tính cả file ghi chú .txt) → lưu vào thư mục đã nhớ, tự tạo thư mục trùng tên (KetKin/122). Tải 1 file vẫn vào thẳng Downloads như cũ.
+- Firefox / Safari / điện thoại: không đổi (tải rời từng file vào Downloads). Telegram Web (iframe): không bật.
+
 ## v54g (2026-12-06) — nhớ thư mục lưu, tải là lưu luôn (Telegram Desktop)
 - Chọn thư mục lưu MỘT lần (vd. Downloads\KetKin — Windows không cho chọn thẳng Downloads/Desktop). Tay cầm thư mục nhớ trong IndexedDB riêng `ketkin-savedir` (`src/lib/saveDir.ts`), chỉ trên máy này.
 - Các lần sau: giải mã xong là ghi thẳng vào đó, không hộp thoại. Xuất thư mục "122" → tự tạo KetKinR. Trùng tên file có sẵn → thêm " (2)".

@@ -60,7 +60,7 @@ import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
-import { tg, tgPlatform } from '../lib/telegram';
+import { inTelegram, tg, tgPlatform } from '../lib/telegram';
 import { canWrite, forgetSaveDir, loadSaveDir, storeSaveDir } from '../lib/saveDir';
 import StoragePlan from './StoragePlan';
 
@@ -2406,10 +2406,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
    * (showSaveFilePicker) — phải mở từ một cú bấm mới nên file chờ trong hộp "Lưu vào máy".
    */
   const useSavePicker = tgPlatform === 'tdesktop' && 'showSaveFilePicker' in window;
+  // Chrome / Edge trên máy tính (mở ketkin.app ngoài Telegram): tải 1 file vẫn vào thẳng Downloads,
+  // còn xuất nhiều file thì lưu vào thư mục đã nhớ, giữ cây thư mục như trong két.
+  // Không bật trong Telegram Web (khung iframe khác gốc: trình duyệt cấm hộp chọn thư mục).
+  const webFolderSave = !inTelegram && 'showDirectoryPicker' in window;
 
   /** true = đã tải xuống ngay; false = đang chờ người dùng bấm "Lưu vào máy…" */
-  function downloadBlob(blob: Blob, filename: string, dir = ''): boolean {
-    if (useSavePicker) {
+  function downloadBlob(blob: Blob, filename: string, dir = '', batch = false): boolean {
+    if (useSavePicker || (webFolderSave && batch)) {
       const id = ++saveSeq.current;
       setPendingSaves((q) => [...q, { id, blob, name: safeName(filename), dir, saved: false }]);
       return false;
@@ -2418,7 +2422,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     return true;
   }
 
-  const canSaveToFolder = useSavePicker && 'showDirectoryPicker' in window;
+  const canSaveToFolder = (useSavePicker || webFolderSave) && 'showDirectoryPicker' in window;
 
   // thư mục lưu đã nhớ (chọn 1 lần) + đã được phép ghi trong lần mở app này chưa
   const [saveDir, setSaveDir] = useState<FileSystemDirectoryHandle | null>(null);
@@ -2814,6 +2818,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     const tops = folders.filter((f) => pickedFolderIds.includes(f.id) && f.parentId === currentFolder);
     const oneFolder = tops.length === 1 && rows.every((r) => relDir(r.parentId).split('/')[0] === tops[0].name) ? tops[0].name : '';
     setSaveFolderName(oneFolder);
+    // nhiều file (kể cả file ghi chú .txt) → lưu theo thư mục thay vì tải rời từng file
+    const batch = files.length + (texts.length ? 1 : 0) > 1;
 
     // 1) file: giải mã rồi tải xuống đúng định dạng gốc (video .mp4, ảnh .jpg…) — không bọc .txt
     let okFile = 0;
@@ -2829,13 +2835,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       try {
         const { blob, meta, name } = await V.decryptFile(r);
         const filename = safeName(ensureExt(name || r.titleText, meta.mime));
-        downloadBlob(blob, filename, relDir(r.parentId));
+        downloadBlob(blob, filename, relDir(r.parentId), batch);
         okFile++;
       } catch {
         failed.push(r.titleText);
       }
       // giãn nhịp để trình duyệt không chặn loạt tải xuống (hộp "Lưu vào máy" thì không cần)
-      if (!useSavePicker) await new Promise((res) => setTimeout(res, 700));
+      if (!useSavePicker && !(webFolderSave && batch)) await new Promise((res) => setTimeout(res, 700));
     }
 
     // 2) ghi chú / tài khoản: gom thành 1 file .txt, giữ đường dẫn thư mục
@@ -2877,7 +2883,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       downloadBlob(
         new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }),
         `${t('ket-kin-ghi-chu', 'ketkin-notes')}-${new Date().toISOString().slice(0, 10)}.txt`,
-        oneFolder
+        oneFolder,
+        batch
       );
     }
 
