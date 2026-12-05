@@ -700,6 +700,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // Telegram Desktop bỏ qua tải xuống kiểu <a download> → file đã giải mã chờ người dùng bấm "Lưu vào máy…"
   const [pendingSaves, setPendingSaves] = useState<{ id: number; blob: Blob; name: string; dir: string; saved: boolean }[]>([]);
   const saveSeq = useRef(0);
+  // tên thư mục đang xuất (để lưu ra máy đúng tên đó); '' = nhiều mục rời
+  const [saveFolderName, setSaveFolderName] = useState('');
   const [folderName, setFolderName] = useState('');
   // gọn danh sách: chỉ hiện 3 dòng, mũi tên xổ ra phần còn lại (xổ ra tối đa 10 dòng, hơn thì cuộn)
   // chuyển thư mục: chọn 1 thư mục khác làm cha (hoặc về gốc két)
@@ -2401,6 +2403,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   }
 
   const canSaveToFolder = useSavePicker && 'showDirectoryPicker' in window;
+  // xuất nhiều file: chỉ 1 nút "Lưu thư mục…", không liệt kê từng file
+  const saveAsFolder = canSaveToFolder && pendingSaves.filter((p) => !p.saved).length > 1;
 
   async function writeBlob(handle: FileSystemFileHandle, blob: Blob) {
     const w = await (handle as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable();
@@ -2449,7 +2453,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setBusy('');
     if (ok === todo.length) {
       setPendingSaves([]);
-      setToast(t(`Đã lưu ${ok} file vào thư mục "${root.name}".`, `Saved ${ok} file(s) into "${root.name}".`));
+      setToast(
+        saveFolderName
+          ? t(`Đã lưu thư mục "${saveFolderName}" vào "${root.name}".`, `Saved folder "${saveFolderName}" into "${root.name}".`)
+          : t(`Đã lưu vào "${root.name}".`, `Saved into "${root.name}".`)
+      );
     } else {
       setError(t(`Lưu được ${ok}/${todo.length} file. File còn lại: bấm "Lưu…" từng file.`, `Saved ${ok}/${todo.length} files. For the rest, use "Save…" on each.`));
     }
@@ -2727,6 +2735,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     const files = rows.filter((r) => r.type === 'file');
     const texts = rows.filter((r) => r.type !== 'file');
 
+    // đường dẫn thư mục tính từ chỗ đang mở: xuất thư mục "122" → lưu ra máy thành 122/…
+    const base = folderOf(currentFolder);
+    const relDir = (id: string | null) => {
+      const p = folderOf(id);
+      if (!base) return p;
+      return p === base ? '' : p.startsWith(`${base}/`) ? p.slice(base.length + 1) : p;
+    };
+    const tops = folders.filter((f) => pickedFolderIds.includes(f.id) && f.parentId === currentFolder);
+    const oneFolder = tops.length === 1 && rows.every((r) => relDir(r.parentId).split('/')[0] === tops[0].name) ? tops[0].name : '';
+    setSaveFolderName(oneFolder);
+
     // 1) file: giải mã rồi tải xuống đúng định dạng gốc (video .mp4, ảnh .jpg…) — không bọc .txt
     let okFile = 0;
     const failed: string[] = [];
@@ -2741,7 +2760,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       try {
         const { blob, meta, name } = await V.decryptFile(r);
         const filename = safeName(ensureExt(name || r.titleText, meta.mime));
-        downloadBlob(blob, filename, folderOf(r.parentId));
+        downloadBlob(blob, filename, relDir(r.parentId));
         okFile++;
       } catch {
         failed.push(r.titleText);
@@ -2788,7 +2807,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       );
       downloadBlob(
         new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }),
-        `${t('ket-kin-ghi-chu', 'ketkin-notes')}-${new Date().toISOString().slice(0, 10)}.txt`
+        `${t('ket-kin-ghi-chu', 'ketkin-notes')}-${new Date().toISOString().slice(0, 10)}.txt`,
+        oneFolder
       );
     }
 
@@ -4603,57 +4623,53 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <h2 className="mx-1 mb-1 mt-3.5 font-title text-[1.3rem] font-semibold text-text-light">
                             {t('Lưu vào máy', 'Save to your computer')}
                           </h2>
-                          <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
-                            {t(
-                              'Đã giải mã trên máy bạn. Bấm "Lưu…" để chọn thư mục lưu file.',
-                              'Decrypted on your device. Press "Save…" to choose where to put the file.'
-                            )}
-                          </p>
-                          {canSaveToFolder && pendingSaves.filter((p) => !p.saved).length > 1 && (
-                            <button
-                              onClick={() => void saveAllToFolder()}
-                              disabled={!!busy}
-                              className="kk-pill-btn kk-sel-export mb-1 h-auto w-full justify-center py-2.5 text-[0.86rem]"
-                            >
-                              <FolderOpen size={16} />
-                              {t(
-                                `Lưu cả ${pendingSaves.filter((p) => !p.saved).length} file vào 1 thư mục…`,
-                                `Save all ${pendingSaves.filter((p) => !p.saved).length} files into a folder…`
-                              )}
-                            </button>
-                          )}
-                          {canSaveToFolder && pendingSaves.filter((p) => !p.saved).length > 1 && (
-                            <p className="mx-1 mb-3 text-[0.72rem] leading-snug text-text-dark">
-                              {t(
-                                'Chọn chỗ lưu một lần — app tạo lại thư mục giống trong két và lưu hết file vào đó.',
-                                'Pick a location once — the app recreates the vault folders there and saves every file.'
-                              )}
-                            </p>
-                          )}
-                          <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto">
-                            {pendingSaves.map((p) => (
-                              <div key={p.id} className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2">
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-[0.8rem] font-medium text-text-light">{p.name}</div>
-                                  <div className="truncate text-[0.68rem] text-text-dark">
-                                    {p.dir ? `${p.dir}/ · ` : ''}
-                                    {V.formatBytes(p.blob.size)}
-                                  </div>
-                                </div>
-                                {p.saved ? (
-                                  <span className="flex items-center gap-1 text-[0.76rem] text-text-dark">
-                                    <Check size={14} /> {t('Đã lưu', 'Saved')}
-                                  </span>
-                                ) : (
-                                  <button onClick={() => void saveWithPicker(p.id)} className="kk-pill-btn kk-sel-export shrink-0">
-                                    <Download size={15} /> {t('Lưu…', 'Save…')}
-                                  </button>
+                          {saveAsFolder ? (
+                            <>
+                              <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                                {t('Đã giải mã trên máy bạn. Chọn chỗ để lưu thư mục.', 'Decrypted on your device. Choose where to save the folder.')}
+                              </p>
+                              <button
+                                onClick={() => void saveAllToFolder()}
+                                disabled={!!busy}
+                                className="kk-pill-btn kk-sel-export h-auto w-full justify-center py-3 text-[0.9rem]"
+                              >
+                                <FolderOpen size={17} />
+                                {saveFolderName
+                                  ? t(`Lưu thư mục "${saveFolderName}"…`, `Save folder "${saveFolderName}"…`)
+                                  : t('Chọn chỗ lưu…', 'Choose where to save…')}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                                {t(
+                                  'Đã giải mã trên máy bạn. Bấm "Lưu…" để chọn thư mục lưu file.',
+                                  'Decrypted on your device. Press "Save…" to choose where to put the file.'
                                 )}
+                              </p>
+                              <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto">
+                                {pendingSaves.map((p) => (
+                                  <div key={p.id} className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-[0.8rem] font-medium text-text-light">{p.name}</div>
+                                      <div className="text-[0.68rem] text-text-dark">{V.formatBytes(p.blob.size)}</div>
+                                    </div>
+                                    {p.saved ? (
+                                      <span className="flex items-center gap-1 text-[0.76rem] text-text-dark">
+                                        <Check size={14} /> {t('Đã lưu', 'Saved')}
+                                      </span>
+                                    ) : (
+                                      <button onClick={() => void saveWithPicker(p.id)} className="kk-pill-btn kk-sel-export shrink-0">
+                                        <Download size={15} /> {t('Lưu…', 'Save…')}
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
+                            </>
+                          )}
                           <button onClick={() => setPendingSaves([])} className="kk-pill-btn mt-3 w-full justify-center">
-                            {t('Xong', 'Done')}
+                            {saveAsFolder ? t('Hủy', 'Cancel') : t('Xong', 'Done')}
                           </button>
                         </div>
                       </div>
