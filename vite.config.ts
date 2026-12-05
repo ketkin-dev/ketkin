@@ -122,6 +122,25 @@ function releaseManifest(): Plugin {
       writeFileSync(join(dir, 'SHA256SUMS'), sums)
       writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
       console.log(`\n  ketkin release root: ${manifest.root}  (${files.length} file → ${RELEASE_DIR}/)\n`)
+
+      // 4. deploy/_headers: immutable 1 năm CHỈ cho đúng các file có trong bản build này.
+      //    Đường dẫn /assets/ chưa có file giữ header mặc định của Pages (max-age=0,
+      //    must-revalidate) → bộ đệm Cloudflare không giữ được bản trả nhầm (index.html)
+      //    nếu ai đó hỏi tên file mới trước khi deploy xong. Cloudflare chạy `npm run build`
+      //    rồi mới `cp deploy/_headers dist/_headers` nên danh sách luôn khớp bản đang phát.
+      const headersPath = join(root, 'deploy', '_headers')
+      const MARK = '# --- tự sinh khi build (vite.config.ts) — KHÔNG sửa tay phần dưới ---'
+      const manual = readFileSync(headersPath, 'utf8').replace(/\r\n/g, '\n').split(MARK)[0].trimEnd()
+      const assetPaths = files.map((f) => f.path).filter((p) => p.startsWith('assets/'))
+      // Cloudflare Pages nhận tối đa 100 quy tắc trong _headers — vượt thì phần sau bị bỏ qua
+      const rules = manual.split('\n').filter((l) => l.startsWith('/')).length + assetPaths.length
+      if (rules > 100) {
+        throw new Error(`deploy/_headers sẽ có ${rules} quy tắc, Cloudflare Pages chỉ nhận 100 — gộp bớt file trong assets/`)
+      }
+      const generated = assetPaths
+        .map((p) => `${base}${p}\n  Cache-Control: public, max-age=31536000, immutable\n`)
+        .join('\n')
+      writeFileSync(headersPath, `${manual}\n\n${MARK}\n${generated}`)
     },
   }
 }

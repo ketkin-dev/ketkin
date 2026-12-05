@@ -15,5 +15,266 @@
 /
   Cache-Control: no-cache
 
-/assets/*
+# KHÔNG dùng "/assets/*": đường dẫn chưa có file (vd. tên file của bản sắp phát hành, hỏi
+# trước khi deploy xong) được Pages trả index.html (200) — kèm immutable 1 năm thì bộ đệm
+# Cloudflare giữ bản trả nhầm đó và app hỏng ở vùng đó (sự cố v43b, v54). Chỉ file có thật
+# trong bản build mới được immutable; danh sách dưới đây do `npm run build` tự viết lại.
+
+# --- tự sinh khi build (vite.config.ts) — KHÔNG sửa tay phần dưới ---
+/assets/be-vietnam-pro-latin-300-normal-B5D-7GXS.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-300-normal-Y7NOBCwQ.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-400-normal-PpnXBOrz.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-400-normal-bXgqVju9.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-500-normal-B6LVzGNe.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-500-normal-BJkVuMHw.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-600-normal-5IO4e7bK.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-600-normal-BZDkUTrt.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-300-normal-BzPhHJqr.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-300-normal-Dcmdtkil.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-400-normal-CiZNW1ec.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-400-normal-DYBYyMQr.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-500-normal-CK0UkkKf.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-500-normal-h0Fp6aX0.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-600-normal-BNd8euf0.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-latin-ext-600-normal-BeUwKxhG.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-300-normal-CCFytK8Z.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-300-normal-DgHVdWqW.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-400-normal-BuGn0gnm.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-400-normal-CRcqvyg1.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-500-normal-CfdwVo8-.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-500-normal-DREgrEoJ.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-600-normal-DkpCIyan.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/be-vietnam-pro-vietnamese-600-normal-nyU-ZL2p.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/index-BbZNzg7l.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/index-DSGvRn8Z.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-500-normal-DmUKJPL_.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-700-normal-BWTpRfYl.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-700-normal-CEoEElIJ.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-ext-400-normal-Bh0R7Dhr.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-ext-400-normal-C_uLvvQ5.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-ext-500-normal-C9ShMxGR.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-ext-500-normal-CEVyPk4Y.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-ext-700-normal-D6iG63UR.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-cyrillic-ext-700-normal-iEXTdOVf.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-greek-400-normal-B9oWc5Lo.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-greek-400-normal-C190GLew.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-greek-500-normal-D7SFKleX.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-greek-500-normal-JpySY46c.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-greek-700-normal-C6CZE3T8.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-greek-700-normal-DEigVDxa.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-400-normal-6-qcROiO.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-400-normal-V6pRDFza.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-700-normal-BYuf6tUa.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-700-normal-D3wTyLJW.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-ext-700-normal-CZipNAKV.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-latin-ext-700-normal-CxPITLHs.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-vietnamese-400-normal-ByoDsISC.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-vietnamese-400-normal-CqNFfHCs.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-vietnamese-500-normal-BvH7FW2L.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-vietnamese-500-normal-DNRqzVM1.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-vietnamese-700-normal-BDLVIk2r.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/jetbrains-mono-vietnamese-700-normal-k5PzE07T.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-400-normal-BnQMeOim.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-400-normal-CJ-V5oYT.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-500-normal-CNSSEhBt.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-500-normal-lFbtlQH6.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-600-normal-BflQw4A9.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-600-normal-DjKNqYRj.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-700-normal-CwsQ-cCU.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-700-normal-RjhwGPKo.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-400-normal-CfP_5XZW.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-400-normal-DRPE3kg4.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-500-normal-3dgZTiw9.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-500-normal-DUe3BAxM.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-600-normal-DxxdqCpr.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-600-normal-VcznFIpX.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-700-normal-BQnZhY3m.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-latin-ext-700-normal-HVCqSBdx.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-400-normal-B7xT_GF5.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-400-normal-BIWiOVfw.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-500-normal-BTqKIpxg.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-500-normal-BmEvtly_.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-600-normal-D6zpsUhD.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-600-normal-DUi7WF5p.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-700-normal-DMty7AZE.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/space-grotesk-vietnamese-700-normal-Duxec5Rn.woff
   Cache-Control: public, max-age=31536000, immutable

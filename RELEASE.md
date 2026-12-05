@@ -104,9 +104,18 @@ file thừa). Nội dung:
 /
   Cache-Control: no-cache
 
-/assets/*
+# --- tự sinh khi build (vite.config.ts) — KHÔNG sửa tay phần dưới ---
+/assets/index-XXXXXXXX.js
   Cache-Control: public, max-age=31536000, immutable
+… (mỗi file trong dist/assets/ một quy tắc)
 ```
+
+- **Không** dùng `/assets/*`: Pages trả `index.html` (200) cho đường dẫn chưa có file. Nếu ai đó
+  hỏi tên file của bản sắp phát hành trước khi deploy xong, quy tắc `/assets/*` sẽ gắn immutable
+  1 năm vào bản trả nhầm đó → bộ đệm Cloudflare giữ HTML thay JS, app hỏng ở vùng đó (sự cố v43b,
+  v54). `npm run build` tự viết lại phần dưới dòng đánh dấu với đúng các file có thật trong bản
+  build; đường dẫn lạ giữ header mặc định của Pages (`max-age=0, must-revalidate`). Build dừng nếu
+  tổng số quy tắc vượt 100 (giới hạn của Pages).
 
 - `Strict-Transport-Security`: trình duyệt chỉ vào trang bằng HTTPS (đuôi `.app` vốn đã bắt buộc
   HTTPS sẵn trong trình duyệt; header này để chắc ăn khi đổi tên miền).

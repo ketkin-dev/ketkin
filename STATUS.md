@@ -1,5 +1,10 @@
 # Két Kín - trang thái ban chay
 
+## v54b (2026-12-05) — sửa tận gốc lỗi bộ đệm /assets trả nhầm HTML
+- Bỏ quy tắc `/assets/*` immutable trong `deploy/_headers`. `npm run build` tự ghi một quy tắc immutable cho từng file có thật trong `dist/assets/` (86 file, tổng 89/100 quy tắc; vượt 100 thì build dừng).
+- Đường dẫn /assets/ chưa có file (hỏi trước khi deploy xong) giờ chỉ nhận header mặc định của Pages (max-age=0) → bộ đệm Cloudflare không giữ bản trả nhầm 1 năm nữa. Đóng mục "Còn mở" của v43b.
+- Bản build không đổi (root d5dbd170…).
+
 ## v54 (2026-12-05) — két rộng theo cửa sổ, hàng đầu đứng yên, xem ảnh nhanh hơn
 - Máy tính: khung két rộng tới 1240px (trước 900px) — phóng to cửa sổ Telegram thì két to theo.
 - Hàng đầu (Mã hóa đầu-cuối · đồng bộ · cài đặt · khóa) nằm trong khung dính cùng ô tìm: cuộn danh sách không trôi mất.
@@ -50,8 +55,7 @@
 - Sửa: JSON hỏng trả 400 / quá lớn 413 thay vì 500, không ghi cả lỗi ra log (`server/src/index.js`).
 - Sửa: thêm `Strict-Transport-Security` vào `deploy/_headers` (ketkin.app chưa có; đuôi .app vốn
   đã bắt buộc HTTPS trong trình duyệt nên rủi ro thấp). Không đổi bản build.
-- Còn mở: đường dẫn /assets/ lạ vẫn trả index.html kèm "immutable" (sự cố v43b) — cần thử 404.html
-  trên bản preview của Cloudflare Pages trước khi sửa.
+- ~~Còn mở: đường dẫn /assets/ lạ vẫn trả index.html kèm "immutable"~~ — đã sửa ở v54b.
 
 ## v48b (2026-12-05) — mô tả bot song ngữ
 - `server/scripts/telegram-webhook.mjs profile`: đặt mô tả ngắn + "Bot này làm được gì?" cho bot —
