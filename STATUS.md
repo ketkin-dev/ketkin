@@ -7,6 +7,7 @@
 - Thanh 4 nút (Chọn / Xuất / Xóa / Khóa) bỏ: Xuất và Xóa chuyển vào thanh chọn (bấm Chọn → tick → Xuất / Xóa), vẫn hỏi mật khẩu mở két như cũ.
 - Thanh 3 nút dưới đáy bỏ: thay bằng nút + nổi, mở bảng "Thêm vào két" (Tải file lên · Ghi chú · Tài khoản · Thư mục mới). Nút + ẩn khi đang chọn, đang soạn ghi chú hoặc đang tạo thư mục.
 - Gọn thêm cho giống bản mô phỏng: đồng bộ + cài đặt chuyển lên hàng đầu cạnh nút khóa (dòng đếm chỉ còn chữ); nút sắp xếp chỉ còn biểu tượng (cách sắp xếp hiện khi rê chuột, nút sáng khi khác mặc định); thư mục ở lưới dùng biểu tượng đặc 2 tông; mục chưa có ảnh chỉ còn nhãn loại; giờ ở thẻ lưới: hôm nay chỉ giờ, ngày khác chỉ ngày.
+- Bớt thông báo nổi: bỏ các dòng chỉ nhắc lại việc vừa thấy (bật/tắt chọn, đổi tự khóa, đã tạo thư mục, đã thêm vào hàng chờ, đã đổi tên, đã chuyển). Giữ cảnh báo khi chưa làm được và các thông báo quan trọng (đã xóa, đã xuất, đã khóa, đã gửi lên server, đổi mật khẩu, lỗi).
 - Ô lưới: tên 1 dòng, dòng phụ "N mục" (thư mục) hoặc "cỡ / loại · giờ" (mục); mục chưa có ảnh có nhãn loại (GHI CHÚ, TÀI KHOẢN, JPG…) và nền theo loại.
 
 ## v52 (2026-12-05) — lưới thẻ vuông như bản mô phỏng (chỉ đổi ngoại hình)

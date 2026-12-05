@@ -815,13 +815,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     await refresh(rec);
     const it = rec.items.find((x) => x.id === id);
     setActive((a) => (a && a.id === id ? { ...a, titleText: V.cleanName(name), updatedAt: it?.updatedAt } : a));
-    setToast(t('Đã đổi tên — tên mới được mã hóa trước khi lưu.', 'Renamed — the new name is encrypted before saving.'));
   }
 
   async function renameFolderTo(id: string, name: string) {
     const rec = await V.renameFolder(id, name);
     await refresh(rec);
-    setToast(t('Đã đổi tên thư mục — tên mới được mã hóa trước khi lưu.', 'Folder renamed — the new name is encrypted before saving.'));
   }
 
   useEffect(() => {
@@ -1838,7 +1836,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       await refresh(rec);
       setFolderName('');
       setShowNewFolder(false);
-      setToast(t('Đã tạo thư mục con.', 'Subfolder created.'));
     } catch {
       setError(t('Không tạo được thư mục.', 'Could not create the folder.'));
     }
@@ -1852,7 +1849,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       await refresh(rec);
       setMoveSrc(null);
       setMoveDest('root');
-      setToast(t('Đã chuyển thư mục.', 'Folder moved.'));
     } catch (e) {
       setMoveSrc(null);
       setError(e instanceof Error ? e.message : t('Không chuyển được thư mục.', 'Could not move the folder.'));
@@ -1886,12 +1882,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           .filter((p) => !seen.has(`${p.file.name}:${p.file.size}:${p.file.lastModified}`));
         return [...prev, ...add];
       });
-      setToast(
-        t(
-          `Đã thêm ${ok.length} file vào hàng chờ. Bấm "Gửi lên server" mới gửi.`,
-          `Added ${ok.length} file(s) to the queue. Tap "Send to server" to send them.`
-        )
-      );
     }
   }
 
@@ -1946,12 +1936,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       setNoteDraft('');
       setNoteTitle('');
       setNoteOpen(false);
-      setToast(
-        t(
-          'Đã thêm tài khoản vào hàng chờ. Bấm "Gửi lên server" mới gửi.',
-          'Added the account to the queue. Tap "Send to server" to send it.'
-        )
-      );
       return;
     }
 
@@ -1965,12 +1949,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setNoteDraft('');
     setNoteTitle('');
     setNoteOpen(false);
-    setToast(
-      t(
-        'Đã thêm ghi chú vào hàng chờ. Bấm "Gửi lên server" mới gửi.',
-        'Added the note to the queue. Tap "Send to server" to send it.'
-      )
-    );
   }
 
   /**
@@ -2408,11 +2386,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     const i = AUTO_LOCK_STEPS.indexOf(autoLockMin);
     const next = AUTO_LOCK_STEPS[(i + 1) % AUTO_LOCK_STEPS.length];
     setAutoLockMin(next);
-    setToast(
-      next
-        ? t(`Tự khóa sau ${next} phút không thao tác.`, `Auto-lock after ${next} minute(s) of inactivity.`)
-        : t('Đã tắt tự khóa — két mở đến khi bạn bấm Khóa.', 'Auto-lock turned off — the vault stays open until you tap Lock.')
-    );
   }
 
   /* ---------- chuyển nhiều mục đã tick sang thư mục khác ---------- */
@@ -2450,7 +2423,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       await refresh(rec ?? V.loadVault());
       setSelectMode(false);
       setPicked([]);
-      setToast(t(`Đã chuyển ${topFolders.length + pickedItemIds.length} mục.`, `Moved ${topFolders.length + pickedItemIds.length} item(s).`));
     } catch (e) {
       setError(e instanceof Error ? e.message : t('Không chuyển được.', 'Could not move.'));
     }
@@ -3860,10 +3832,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         onClick={() => {
                           if (selectMode) {
                             stopSelect();
-                            setToast(t('Đã tắt chế độ chọn.', 'Selection mode off.'));
                           } else {
                             startSelect();
-                            setToast(t('Đã bật ô tích. Tick mục cần xuất hoặc xóa.', 'Checkboxes on. Tick items to export or delete.'));
                           }
                         }}
                         className={`kk-pill-btn ${selectMode ? 'is-selecting' : ''}`}
