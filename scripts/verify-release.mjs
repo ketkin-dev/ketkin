@@ -107,15 +107,21 @@ if (typeof args.url === 'string') {
   // index.html là thứ người dùng thật nhận khi mở địa chỉ gốc — kiểm tra cả "/" lẫn "/index.html"
   const entry = await get('');
   const idx = files.find((f) => f.path === 'index.html');
+  const entryOk = !!idx && sha256(entry.buf) === idx.sha256;
   if (!idx) bad('manifest không có index.html');
-  else if (sha256(entry.buf) === idx.sha256) ok('/ (trang mở app) = index.html');
+  else if (entryOk) ok('/ (trang mở app) = index.html');
   else bad(`/ (trang mở app): mã băm khác index.html (${entry.res.status}, ${entry.buf.length} byte)`);
   if (entry.res.headers.get('set-cookie')) note('trang gốc đặt cookie — host tĩnh không nên có cookie (để không phân biệt được ai đang tải)');
   if (!/frame-ancestors/.test(entry.res.headers.get('content-security-policy') ?? '')) {
     note('chưa có header CSP frame-ancestors (xem RELEASE.md)');
   }
 
-  const queue = [...files];
+  // Trang gốc chưa phải bản này (thường là bản mới còn đang deploy) thì KHÔNG tải tiếp các file
+  // assets/: tên của chúng chưa tồn tại, Cloudflare Pages trả index.html (HTTP 200) kèm header
+  // "immutable" cho đường dẫn lạ, và bộ đệm Cloudflare có thể giữ bản trả nhầm đó cho người dùng
+  // thật trong vùng ấy — app hỏng tới khi xóa bộ đệm.
+  const queue = entryOk ? [...files] : [];
+  if (!entryOk && idx) note('trang gốc chưa phải bản này: không tải các file còn lại (tránh làm hỏng bộ đệm Cloudflare)');
   await Promise.all(
     Array.from({ length: 6 }, async () => {
       for (let f; (f = queue.shift()); ) {
@@ -123,7 +129,9 @@ if (typeof args.url === 'string') {
           const { res, buf } = await get(f.path);
           if (!res.ok) bad(`${f.path}: HTTP ${res.status}`);
           else if (sha256(buf) === f.sha256 && buf.length === f.bytes) okFile(f.path);
-          else bad(`${f.path}: mã băm khác (${buf.length} byte, mong đợi ${f.bytes})`);
+          else if (f.path !== 'index.html' && sha256(buf) === idx?.sha256) {
+            bad(`${f.path}: máy chủ trả index.html thay cho file này — bộ đệm Cloudflare giữ bản trả nhầm lúc file chưa có; xóa bộ đệm (Purge) đúng địa chỉ này`);
+          } else bad(`${f.path}: mã băm khác (${buf.length} byte, mong đợi ${f.bytes})`);
         } catch (e) {
           bad(`${f.path}: không tải được (${e.message})`);
         }

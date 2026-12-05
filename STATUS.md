@@ -1,5 +1,18 @@
 # Két Kín - trang thái ban chay
 
+## v43b (2026-12-05) — kiểm tra tự động không còn làm hỏng bộ đệm Cloudflare
+- Sự cố: đẩy v43 lên, job "So ketkin.app" trên GitHub tải `assets/index-Dn6WtDDG.js` lúc Cloudflare
+  Pages chưa deploy xong. Pages trả index.html (HTTP 200) cho đường dẫn chưa có, kèm header
+  `immutable` 1 năm của `/assets/*`, và bộ đệm Cloudflare ở vùng máy chủ GitHub giữ bản trả nhầm
+  đó → 15 lần thử đều lệch (1407 byte thay vì 464202), người dùng ở vùng đó có thể nhận app hỏng.
+  Từ Việt Nam (POP SIN) vẫn khớp 92/92. Xử lý: xóa bộ đệm đúng URL đó trên Cloudflare.
+- `scripts/verify-release.mjs`: trang gốc chưa khớp index.html của manifest thì KHÔNG tải tiếp các
+  file khác (không bao giờ hỏi tên file mới trước khi deploy xong); file nào bị trả index.html thì
+  báo rõ "bộ đệm Cloudflare giữ bản trả nhầm — Purge địa chỉ này". Không đổi bản build (root v43 giữ nguyên).
+- Còn lại: ai cố ý hỏi tên file mới (có sẵn trong manifest công khai) đúng lúc đang deploy vẫn làm
+  được như trên. Hướng chặn: thêm `404.html` để đường dẫn lạ trả 404 + quy tắc bộ đệm Cloudflare
+  không giữ 404 — cần thử trên Cloudflare trước khi làm.
+
 ## v43 (2026-12-05) — cầu nối Telegram, SECURITY.md, canh dịch vụ, dọn kho
 - `src/lib/telegram.ts`: cầu nối tối thiểu với Telegram Mini App, KHÔNG chép telegram-web-app.js
   (128 KB, không ghi giấy phép, có đường cho web.telegram.org chèn CSS). Cùng giao thức gửi/nhận
