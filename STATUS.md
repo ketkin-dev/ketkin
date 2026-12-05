@@ -1,5 +1,19 @@
 # Két Kín - trang thái ban chay
 
+## v42 (2026-12-05) — sao lưu ra ngoài server (Hetzner Storage Box)
+- `server/scripts/setup-backup.sh <u123456>` (chạy một lần): cài restic, khóa SSH riêng gắn lên
+  Storage Box (mật khẩu Storage Box chỉ gõ một lần, không lưu), mật khẩu restic ngẫu nhiên ở
+  `/etc/ketkin/restic-password` (600), khởi tạo kho, cài `ketkin-backup.timer` (mỗi đêm `03:30 UTC,
+  service có sandbox systemd), chạy bản đầu. Chạy lại an toàn. Máy mới + dữ liệu trống + kho đã có
+  bản → dừng, không sao lưu bản trống, in lệnh khôi phục.
+- `server/scripts/backup.sh`: `run` (sao lưu, giữ 7 ngày + 4 tuần, `check --read-data-subset=2%`,
+  ghi mốc thành công), `snapshots`, `restore-test`, `restic <lệnh>`. Bỏ file `*.tmp`.
+- `audit-vps.sh` thêm mục Sao lưu: timer bật, mốc thành công gần nhất (>30 giờ nhắc, >72 giờ báo
+  sửa), quyền file mật khẩu.
+- Két đã xóa còn trong bản sao lưu ngoài tối đa `5 tuần (ciphertext) — ghi trong server/README.md.
+- Đã thử trên máy: luồng của backup.sh với restic giả (thành công / file biến mất giữa chừng /
+  lỗi thật), cú pháp file cấu hình SSH. Chưa chạy với Storage Box thật.
+
 ## v41 (2026-12-05) — canh gác tự động, kiểm tra VPS, bớt thư viện
 - `.github/workflows/verify-live.yml`: mỗi 6 giờ + sau mỗi lần đẩy lên main + bấm tay.
   (1) build lại từ mã nguồn bằng `npm ci`, Node 22.12.0 → phải ra đúng `release/release-manifest.json`

@@ -227,10 +227,32 @@ if has npm && [ -f "$APP_DIR/server/package-lock.json" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+H "Sao lưu"
+if systemctl is-enabled ketkin-backup.timer >/dev/null 2>&1; then
+  OK "ketkin-backup.timer đang bật"
+  stamp=/var/lib/ketkin-backup/last-success
+  if [ -f "$stamp" ]; then
+    age=$(( ($(date +%s) - $(cat "$stamp")) / 3600 ))
+    if [ "$age" -le 30 ]; then OK "lần sao lưu thành công gần nhất: $age giờ trước"
+    elif [ "$age" -le 72 ]; then WARN "lần sao lưu thành công gần nhất: $age giờ trước (xem: journalctl -u ketkin-backup -n 50)"
+    else BAD "đã $age giờ không sao lưu thành công (xem: journalctl -u ketkin-backup -n 50)"; fi
+  else
+    BAD "chưa có lần sao lưu nào thành công (xem: journalctl -u ketkin-backup -n 50)"
+  fi
+  if [ -f /etc/ketkin/restic-password ]; then
+    [ "$(stat -c '%a' /etc/ketkin/restic-password)" = "600" ] && OK "mật khẩu sao lưu chỉ root đọc được" \
+      || BAD "sửa quyền: chmod 600 /etc/ketkin/restic-password"
+  fi
+else
+  BAD "chưa sao lưu tự động: bash $APP_DIR/server/scripts/setup-backup.sh <tên Storage Box>"
+fi
+
+# ---------------------------------------------------------------------------
 H "Ngoài tầm script, tự kiểm tra"
 INFO "- 2FA cho Hetzner, Cloudflare, GitHub và email của các tài khoản đó"
 INFO "- Hetzner Cloud Firewall: chỉ mở 22, 80, 443 (tcp) và 443 (udp)"
-INFO "- sao lưu $DATA_DIR ra nơi khác (dữ liệu đã mã hóa, nhưng mất ổ là mất của người dùng)"
+INFO "- mật khẩu sao lưu (/etc/ketkin/restic-password) đã cất ở ngoài server"
+INFO "- Storage Box: bật Snapshots tự động (server bị chiếm cũng không xóa được snapshot)"
 
 printf '\nTỔNG: %d OK, %d nhắc, %d cần sửa\n' "$ok" "$warn" "$bad"
 [ "$bad" -eq 0 ]

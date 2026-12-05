@@ -116,6 +116,38 @@ chữ ký mới buộc thao tác xóa phải đến từ người đang giữ 12
   `data/blobs/<accountId>/<blobId>` trước khi bị dọn.
 - Tài khoản: `data/accounts/<accountId>.json` = `{pub, createdAt}`, không gì khác.
 - `DELETE /api/vault` xóa luôn backup, trash và tài khoản — đó là chủ đích của "xóa két".
+  Bản sao lưu ngoài server (mục dưới) không sửa được từng phần: két đã xóa còn nằm trong đó
+  tới khi bản cũ hết hạn, tối đa khoảng 5 tuần (vẫn chỉ là ciphertext).
+
+### Sao lưu ra ngoài server (Hetzner Storage Box)
+
+Cài một lần, bằng root (`u123456` = tên đăng nhập Storage Box; trước đó bật **SSH support**
+và **Snapshots tự động** cho Storage Box trên Hetzner console):
+
+```bash
+bash /opt/ketkin/app/server/scripts/setup-backup.sh u123456
+```
+
+- restic mã hóa thêm một lớp (mật khẩu ở `/etc/ketkin/restic-password`, chỉ root đọc), nên
+  Storage Box không thấy cả tên file lẫn kích thước. Đăng nhập Storage Box bằng khóa SSH
+  riêng (`/etc/ketkin/backup_ed25519`); mật khẩu Storage Box chỉ gõ một lần lúc cài, không lưu.
+- `ketkin-backup.timer` chạy mỗi đêm ~03:30 UTC: sao lưu, giữ 7 bản ngày + 4 bản tuần,
+  kiểm tra kho (đọc thử 2%). `scripts/audit-vps.sh` báo nếu quá 30 giờ không sao lưu được.
+- **Cất `/etc/ketkin/restic-password` ra ngoài server** (trình quản lý mật khẩu). Mất server
+  mà không có mật khẩu này thì bản sao lưu vô dụng.
+- Server bị chiếm thì kẻ tấn công xóa được kho restic qua khóa SSH; snapshot tự động của
+  Storage Box (bật trên console) thì không — đó là lớp giữ lại.
+
+Kiểm tra / dùng:
+
+```bash
+bash /opt/ketkin/app/server/scripts/backup.sh snapshots      # các bản đã có
+bash /opt/ketkin/app/server/scripts/backup.sh restore-test   # lấy bản mới nhất về thư mục tạm, so với dữ liệu thật
+```
+
+Khôi phục lên server mới: cài server như trên, chép mật khẩu restic vào
+`/etc/ketkin/restic-password`, chạy `setup-backup.sh`. Thấy dữ liệu trống mà kho đã có bản cũ, nó
+dừng lại (không sao lưu bản trống) và in đúng các lệnh khôi phục cần chạy.
 
 ### Biến môi trường (xem `.env.example`)
 
