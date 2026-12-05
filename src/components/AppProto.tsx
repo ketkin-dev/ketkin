@@ -290,7 +290,7 @@ function thumbKey(item: V.VaultItem) {
   return `${item.id}:${item.version ?? 1}`;
 }
 
-function Thumb({ item, mime, big = false }: { item: V.VaultItem; mime: string; big?: boolean }) {
+function Thumb({ item, mime, big = false, fill = false }: { item: V.VaultItem; mime: string; big?: boolean; fill?: boolean }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     if (!item.thumb) return;
@@ -321,6 +321,13 @@ function Thumb({ item, mime, big = false }: { item: V.VaultItem; mime: string; b
     };
   }, [item]);
 
+  if (fill) {
+    return url ? (
+      <img src={url} alt="" className="h-full w-full object-cover" />
+    ) : (
+      <ItemIcon type={item.type} mime={mime} size={30} />
+    );
+  }
   if (!url) {
     return (
       <div
@@ -3781,15 +3788,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       <div className="mb-2 flex items-center gap-1.5">
                         <div className="relative min-w-0 flex-1">
                           <Search
-                            size={13}
-                            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-dark/60"
+                            size={15}
+                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-dark/70"
                           />
                           <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                             placeholder={t('Tìm trong két…', 'Search the vault…')}
                             aria-label={t('Tìm theo tên', 'Search by name')}
-                            className="w-full rounded-xl border border-line bg-well py-2 pl-8 pr-7 text-[0.78rem] text-text-light outline-none placeholder:text-text-dark/60 focus:border-primary/50"
+                            className="w-full rounded-2xl border border-line bg-[var(--c-field-bg)] py-2.5 pl-10 pr-8 text-[0.84rem] text-text-light outline-none placeholder:text-text-dark/60 focus:border-primary/50"
                           />
                           {query && (
                             <button
@@ -4015,7 +4022,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* dạng lưới: icon nhỏ + tên dưới, gọn như Windows Explorer — không khung/nền để đỡ chiếm chỗ */}
                     {viewMode === 'grid' && (
                       // grid-flow-row-dense: phần xổ chiếm cả hàng ngay dưới ô vừa bấm, các ô sau lấp chỗ trống phía trên
-                      <div className="mt-2 grid grid-flow-row-dense grid-cols-4 gap-x-1 gap-y-2.5 sm:grid-cols-5 md:grid-cols-6">
+                      <div className="mt-2 grid grid-flow-row-dense grid-cols-3 gap-x-2.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5">
                         {visibleFolders.map((f) => {
                           // chế độ chọn: bấm vào ô là chọn / bỏ chọn cả thư mục (như ô tích ở dạng danh sách)
                           const ids = selectMode ? idsOfFolder(f.id) : [];
@@ -4038,13 +4045,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       setError('');
                                     });
                                   }}
-                                  className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
+                                  className="flex w-full flex-col items-stretch gap-1 text-left"
                                   title={whenTip(f.name, f.createdAt, f.updatedAt)}
                                 >
-                                  <div className="folder-badge grid h-9 w-9 shrink-0 place-items-center">
-                                    <Folder size={20} className="text-accent-main" />
+                                  <div className="kk-sq folder-badge grid place-items-center">
+                                    <Folder size={42} className="text-accent-main" />
                                   </div>
-                                  <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
+                                  <div className="kk-folder-name mt-0.5 line-clamp-2 w-full break-words text-[0.74rem] font-semibold leading-tight">
                                     {f.name}
                                   </div>
                                   {q && (
@@ -4098,17 +4105,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 <button
                                   onClick={() => toggleExpand(d, open)}
                                   aria-expanded={open}
-                                  className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
+                                  className="flex w-full flex-col items-stretch gap-1 text-left"
                                   title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
                                 >
-                                  {d.type === 'file' && d.thumb ? (
-                                    <Thumb item={d} mime={fm.mime} />
-                                  ) : (
-                                    <div className="grid h-9 w-9 shrink-0 place-items-center">
-                                      <ItemIcon type={d.type} mime={fm.mime} size={26} />
-                                    </div>
-                                  )}
-                                  <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
+                                  <div className="kk-sq grid place-items-center overflow-hidden">
+                                    {d.type === 'file' && d.thumb ? (
+                                      <Thumb item={d} mime={fm.mime} fill />
+                                    ) : (
+                                      <ItemIcon type={d.type} mime={fm.mime} size={36} />
+                                    )}
+                                  </div>
+                                  <div className="mt-0.5 line-clamp-2 w-full break-words text-[0.74rem] font-medium leading-tight text-text-light">
                                     {d.titleText}
                                   </div>
                                   {q && (

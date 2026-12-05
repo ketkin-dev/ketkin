@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v52 (2026-12-05) — lưới thẻ vuông như bản mô phỏng (chỉ đổi ngoại hình)
+- Dạng lưới: thẻ vuông lớn, 3 cột trên điện thoại (4–5 cột màn rộng). Ảnh phủ kín thẻ, mục khác hiện biểu tượng lớn giữa thẻ; tên và ngày ở dưới.
+- Thư mục: cả thẻ là khối xanh thân két, tên thư mục màu xanh chanh (nền sáng: xanh lá đậm).
+- Mục đã tick: viền xanh dương quanh thẻ. Mục đang xổ: viền xanh chanh. Nút ⋯ có nền tối để nổi trên ảnh.
+- Ô tìm cao hơn, bo tròn hơn. Không đổi chữ, nút hay luồng: Xuất / Xóa / Xóa tài khoản vẫn hỏi mật khẩu.
+
 ## v51 (2026-12-05) — giao diện theo logo (chỉ đổi ngoại hình)
 - Màu lấy theo logo nền trong (`public/brand/`). Nền tối: nền đêm gần đen, nút chính xanh chanh chữ xanh đậm, chữ màu kem. Nền sáng: nền ngà, chữ xanh đêm, nút chính xanh lá thân két.
 - Logo thật thay ổ khóa ở màn chào / màn mở két và ở thanh trên. Khung két có bánh xe 3 chấu thật mờ ở góc trên phải (lặp tay quay của logo).
