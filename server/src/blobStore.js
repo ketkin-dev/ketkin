@@ -1,12 +1,13 @@
 /**
  * Lưu file ciphertext (chunk đã mã hóa AES-GCM phía client) xuống đĩa, 1 thư mục
- * riêng mỗi telegram_id. Server chỉ thấy bytes ngẫu nhiên — không có khóa để đọc.
+ * riêng mỗi tài khoản (accountId). Server chỉ thấy bytes ngẫu nhiên — không có khóa để đọc.
  */
 
 import fs from 'node:fs/promises';
 import fssync from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import { isValidAccountId } from './identity.js';
 
 // blobId do client đặt tên (vd "ab12cd34.v1") — chặn path traversal / ký tự lạ.
 // Bắt đầu bằng chữ/số: không cho đụng tên ẩn như ".trash".
@@ -17,23 +18,22 @@ export function isValidBlobId(id) {
   return typeof id === 'string' && BLOB_ID_RE.test(id) && !id.includes('..');
 }
 
-function sanitizeTelegramId(telegramId) {
-  const id = Number(telegramId);
-  if (!Number.isInteger(id) || id <= 0) throw new Error('telegram_id khong hop le');
-  return id;
+function sanitizeAccount(acct) {
+  if (!isValidAccountId(acct)) throw new Error('account_id khong hop le');
+  return acct;
 }
 
-export function userBlobDir(telegramId) {
-  return path.join(config.dataDir, 'blobs', String(sanitizeTelegramId(telegramId)));
+export function userBlobDir(acct) {
+  return path.join(config.dataDir, 'blobs', sanitizeAccount(acct));
 }
 
-export function blobPath(telegramId, blobId) {
+export function blobPath(acct, blobId) {
   if (!isValidBlobId(blobId)) throw new Error('blob_id khong hop le');
-  return path.join(userBlobDir(telegramId), blobId);
+  return path.join(userBlobDir(acct), blobId);
 }
 
-export async function ensureUserDir(telegramId) {
-  const dir = userBlobDir(telegramId);
+export async function ensureUserDir(acct) {
+  const dir = userBlobDir(acct);
   await fs.mkdir(dir, { recursive: true });
   return dir;
 }
@@ -62,9 +62,9 @@ export async function dirSize(dir) {
   return total;
 }
 
-export function blobExistsSync(telegramId, blobId) {
+export function blobExistsSync(acct, blobId) {
   try {
-    return fssync.existsSync(blobPath(telegramId, blobId));
+    return fssync.existsSync(blobPath(acct, blobId));
   } catch {
     return false;
   }
@@ -74,9 +74,9 @@ export function blobExistsSync(telegramId, blobId) {
  * Xóa mềm: dời vào .trash/<blobId>.<epoch_ms>, xóa hẳn sau BLOB_TRASH_SECONDS. Token bị
  * lộ mà xóa từng file thì vẫn cứu được trong thời gian đó (chép tay về chỗ cũ).
  */
-export async function deleteBlob(telegramId, blobId) {
-  const src = blobPath(telegramId, blobId);
-  const trashDir = path.join(userBlobDir(telegramId), TRASH);
+export async function deleteBlob(acct, blobId) {
+  const src = blobPath(acct, blobId);
+  const trashDir = path.join(userBlobDir(acct), TRASH);
   await fs.mkdir(trashDir, { recursive: true });
   try {
     await fs.rename(src, path.join(trashDir, `${blobId}.${Date.now()}`));
@@ -115,7 +115,7 @@ export async function sweepTrash(now = Date.now()) {
   return removed;
 }
 
-/** Xóa tài khoản: xóa hẳn mọi blob kể cả thùng rác (đã xác nhận bằng initData mới). */
-export async function deleteAllBlobsFor(telegramId) {
-  await fs.rm(userBlobDir(telegramId), { recursive: true, force: true });
+/** Xóa tài khoản: xóa hẳn mọi blob kể cả thùng rác (đã xác nhận bằng chữ ký mới). */
+export async function deleteAllBlobsFor(acct) {
+  await fs.rm(userBlobDir(acct), { recursive: true, force: true });
 }

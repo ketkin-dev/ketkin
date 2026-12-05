@@ -3,35 +3,23 @@
  * Không dùng thư viện JWT ngoài để giảm phụ thuộc; thuật toán cực đơn giản,
  * dễ soát lại bằng mắt hơn là tin một lib không kiểm được ở đây.
  *
- * Token này CHỈ xác nhận "request này đến từ telegram_id nào", dùng để server biết
- * trả blob nào cho ai — không liên quan gì đến mật khẩu/seed/DEK của két.
+ * Token này CHỈ xác nhận "request này đến từ tài khoản nào" (accountId = SHA-256 của
+ * khóa công khai sinh từ 12 từ) — không liên quan gì đến mật khẩu/seed/DEK của két,
+ * và không chứa ID Telegram.
  */
 
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { verifyTelegramInitData } from './telegramAuth.js';
-
-/**
- * Middleware cho thao tác phá hủy (đặt SAU requireAuth): ngoài session token còn phải
- * gửi kèm initData MỚI (header X-Telegram-Init-Data) của ĐÚNG telegram_id đó, ký bởi
- * Telegram trong FRESH_INIT_DATA_MAX_AGE_SECONDS gần nhất. Token lộ (log, proxy, máy
- * khác) thì một mình nó không đủ để xóa két.
- */
-export function requireFreshInitData(req, res, next) {
-  const initData = req.headers['x-telegram-init-data'];
-  if (typeof initData !== 'string' || !initData) {
-    return res.status(401).json({ error: 'can initData moi', code: 'FRESH_INIT_DATA_REQUIRED' });
-  }
-  const r = verifyTelegramInitData(initData, config.botToken, config.freshInitDataMaxAgeSeconds);
-  if (!r.ok) {
-    // initData cũ hơn giới hạn: client nên bảo người dùng đóng rồi mở lại Mini App
-    return res.status(401).json({ error: 'initData khong hop le hoac da cu', code: 'FRESH_INIT_DATA_REQUIRED' });
-  }
-  if (r.user.id !== req.auth?.telegramId) {
-    return res.status(403).json({ error: 'initData khong khop tai khoan' });
-  }
-  next();
-}
+import { consumeChallenge } from './challenges.js';
+import {
+  isValidAccountId,
+  accountExists,
+  getAccount,
+  decodePublicKey,
+  authMessage,
+  verifySignature,
+  audienceFor,
+} from './identity.js';
 
 function sign(payloadB64) {
   return crypto.createHmac('sha256', config.sessionSecret).update(payloadB64).digest('base64url');
@@ -62,16 +50,48 @@ export function verifyToken(token) {
     return null;
   }
   if (!body || typeof body.exp !== 'number' || Date.now() / 1000 > body.exp) return null;
-  if (typeof body.telegramId !== 'number') return null;
+  if (!isValidAccountId(body.acct)) return null;
   return body;
 }
 
-/** Middleware: bắt buộc có Bearer token hợp lệ, gắn req.auth.telegramId. */
-export function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  const payload = token ? verifyToken(token) : null;
-  if (!payload) return res.status(401).json({ error: 'unauthorized' });
-  req.auth = { telegramId: payload.telegramId };
-  next();
+/**
+ * Middleware: bắt buộc có Bearer token hợp lệ CỦA TÀI KHOẢN CÒN TỒN TẠI, gắn req.auth.acct.
+ * Tài khoản đã xóa thì token cũ (chưa hết hạn) cũng hết dùng được — không ghi két lại được.
+ */
+export async function requireAuth(req, res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const payload = token ? verifyToken(token) : null;
+    if (!payload || !(await accountExists(payload.acct))) return res.status(401).json({ error: 'unauthorized' });
+    req.auth = { acct: payload.acct };
+    next();
+  } catch (e) {
+    next(e);
+  }
+}
+
+/**
+ * Middleware cho thao tác phá hủy (đặt SAU requireAuth): ngoài session token còn phải
+ * ký một thử thách "delete" MỚI bằng khóa đăng nhập — header X-Ketkin-Proof: "<nonce>.<chữ ký>".
+ * Token lộ (log, proxy, máy khác) một mình nó không xóa được két: phải có 12 từ (hoặc
+ * máy đã mở két) để ký.
+ */
+export async function requireFreshProof(req, res, next) {
+  try {
+    const proof = req.headers['x-ketkin-proof'];
+    const [nonce, sig] = typeof proof === 'string' ? proof.split('.') : [];
+    if (!nonce || !sig) return res.status(401).json({ error: 'can chu ky moi', code: 'FRESH_PROOF_REQUIRED' });
+
+    const account = await getAccount(req.auth.acct);
+    const pubBytes = account ? decodePublicKey(account.pub) : null;
+    const ok =
+      !!pubBytes &&
+      consumeChallenge(nonce, 'delete') &&
+      verifySignature(pubBytes, authMessage('delete', audienceFor(req), nonce, account.pub), sig);
+    if (!ok) return res.status(401).json({ error: 'chu ky khong hop le hoac da cu', code: 'FRESH_PROOF_REQUIRED' });
+    next();
+  } catch (e) {
+    next(e);
+  }
 }

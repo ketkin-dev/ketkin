@@ -8,10 +8,10 @@ const buckets = new Map();
 
 export function rateLimit({ windowMs, max }) {
   return (req, res, next) => {
-    // Tính theo NGƯỜI (telegramId sau requireAuth, chưa đăng nhập thì theo IP) + loại thao tác
+    // Tính theo TÀI KHOẢN (acct sau requireAuth, chưa đăng nhập thì theo IP) + loại thao tác
     // (method + route mẫu như "/:blobId"). KHÔNG dùng req.path: mỗi blobId là 1 path khác
     // nhau → mỗi file 1 bộ đếm riêng → đổi tên blob là lách được giới hạn.
-    const who = req.auth?.telegramId ? `u${req.auth.telegramId}` : `ip${req.ip}`;
+    const who = req.auth?.acct ? `a${req.auth.acct}` : `ip${req.ip}`;
     const route = req.route?.path ?? req.path;
     const key = `${who}:${req.method}:${req.baseUrl}${route}`;
     const now = Date.now();

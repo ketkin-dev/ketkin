@@ -29,6 +29,14 @@ import {
   KDF_PARAMS,
   type KdfParams,
 } from './crypto';
+import {
+  deriveAuthSecret,
+  authPublicKey,
+  accountIdOf,
+  accountFingerprint,
+  signAuthChallenge,
+  type AuthPurpose,
+} from './identity';
 
 export { generateSeed, isValidSeedPhrase };
 
@@ -428,6 +436,12 @@ export interface DeviceTrust {
    * từ két bản cũ qua, không re-derive vì không có mật khẩu lúc dời). */
   pwKdf?: KdfParams;
   createdAt: number;
+  /**
+   * Bí mật đăng nhập (dẫn từ 12 từ, xem lib/identity.ts) bọc bằng DEK. Có nó thì máy
+   * mở két bằng mật khẩu vẫn ký đăng nhập được mà không cần gõ lại 12 từ. Chỉ nằm ở máy
+   * này, không đồng bộ. Thiếu = máy chưa mở két bằng 12 từ từ bản có đăng nhập khóa.
+   */
+  authWrap?: Cipher;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -489,6 +503,11 @@ async function getDeviceTrust(vaultId: string): Promise<DeviceTrust | undefined>
 }
 
 async function putDeviceTrust(vaultId: string, trust: DeviceTrust): Promise<void> {
+  // bọc lại mật khẩu (đổi KDF, dời từ két cũ…) không được làm rơi lớp bọc khóa đăng nhập
+  if (!trust.authWrap) {
+    const prev = await getDeviceTrust(vaultId);
+    if (prev?.authWrap) trust = { ...trust, authWrap: prev.authWrap };
+  }
   const db = await openDb();
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   const tx = db.transaction(TRUST_STORE, 'readwrite');
@@ -523,6 +542,45 @@ let dekKey: CryptoKey | null = null; // chỉ nằm trong RAM
  */
 let pendingDekRaw: Uint8Array | null = null;
 
+/** Bí mật đăng nhập (Ed25519) — chỉ trong RAM khi két đang mở, xóa trắng khi khóa. */
+let authSecret: Uint8Array | null = null;
+const authAad = (vaultId: string) => aadOf('auth', vaultId);
+
+function setAuthSecret(s: Uint8Array | null): void {
+  if (authSecret && authSecret !== s) authSecret.fill(0);
+  authSecret = s;
+}
+
+/** Máy đã có DeviceTrust mà chưa có lớp bọc khóa đăng nhập → thêm (cần két đang mở + khóa trong RAM). */
+async function ensureAuthWrap(vaultId: string): Promise<void> {
+  if (!authSecret || !dekKey) return;
+  try {
+    const trust = await getDeviceTrust(vaultId);
+    if (!trust || trust.authWrap) return;
+    await putDeviceTrust(vaultId, { ...trust, authWrap: await seal(dekKey, authSecret, authAad(vaultId)) });
+  } catch {
+    /* lần mở két bằng 12 từ sau thử lại — không ảnh hưởng két đang mở */
+  }
+}
+
+export interface AccountInfo {
+  accountId: string;
+  fingerprint: string;
+}
+
+/** Mã tài khoản server dùng để nhận ra két này. null = két đang khóa, hoặc máy này chưa mở bằng 12 từ lần nào. */
+export function accountInfo(): AccountInfo | null {
+  if (!authSecret) return null;
+  const accountId = accountIdOf(authPublicKey(authSecret));
+  return { accountId, fingerprint: accountFingerprint(accountId) };
+}
+
+/** Ký thử thách đăng nhập của server. Ném lỗi nếu chưa có khóa đăng nhập trong RAM. */
+export function signAuth(purpose: AuthPurpose, audience: string, nonce: string): { pub: string; sig: string } {
+  if (!authSecret) throw new Error('Chưa có khóa đăng nhập — mở két bằng 12 từ trên máy này một lần.');
+  return signAuthChallenge(authSecret, purpose, audience, nonce);
+}
+
 export function isUnlocked(): boolean {
   return dekKey !== null;
 }
@@ -542,6 +600,7 @@ export async function setDevicePassword(vaultId: string, password: string): Prom
     wrapPw: await gcmEncrypt(kekP, pendingDekRaw),
     pwKdf: KDF_PARAMS,
     createdAt: Date.now(),
+    ...(authSecret && dekKey ? { authWrap: await seal(dekKey, authSecret, authAad(vaultId)) } : {}),
   });
   pendingDekRaw = null;
 }
@@ -554,6 +613,7 @@ export function skipDevicePassword(): void {
 export function lock(): void {
   dekKey = null;
   pendingDekRaw = null;
+  setAuthSecret(null);
   indexCache = null;
   indexRev = 0;
 }
@@ -722,7 +782,11 @@ export async function openIndex(opts: { acceptRollback?: boolean } = {}): Promis
 export function serverView(): string {
   const d = readDisk();
   if (!d) return '{}';
+  const acct = accountInfo();
   const vault = {
+    account_id: acct
+      ? `${acct.accountId} (= SHA-256 của khóa công khai sinh từ 12 từ — không phải ID Telegram)`
+      : '(mở két bằng 12 từ trên máy này một lần để tính)',
     vault_id: d.vaultId,
     seed_kdf: d.seedKdf
       ? `${d.seedKdf.algo} (t=${d.seedKdf.t}, m=${d.seedKdf.m}KB, p=${d.seedKdf.p})`
@@ -795,6 +859,7 @@ export function serverView(): string {
         ? blobs
         : '(khóa két nên trang này không liệt kê — server vẫn thấy: id ngẫu nhiên + kích thước đã đệm)',
       server_still_sees: [
+        'khóa công khai đăng nhập (sinh từ 12 từ) — không biết đó là ai trên Telegram',
         'vault_id và phần đầu để mở két (lớp bọc seed)',
         'rev = số lần ghi két',
         'kích thước chỉ mục và từng blob — đã làm tròn (Padmé), không phải số byte thật',
@@ -822,6 +887,7 @@ export async function createVault(password: string, seed: string): Promise<Vault
   const kekS = await kekFromSeed(seed, saltSeed);
 
   const vaultId = newId();
+  const auth = await deriveAuthSecret(seed);
 
   const record: VaultRecord = {
     schema: 5,
@@ -840,9 +906,11 @@ export async function createVault(password: string, seed: string): Promise<Vault
     wrapPw: await gcmEncrypt(kekP, dek),
     pwKdf: KDF_PARAMS,
     createdAt: Date.now(),
+    authWrap: await seal(key, auth, authAad(vaultId)),
   });
 
   dekKey = key;
+  setAuthSecret(auth);
   indexCache = { folders: [], items: [] };
   indexRev = 0;
   await saveVault(record);
@@ -918,6 +986,14 @@ export async function unlockWithPassword(meta: VaultRecord, password: string): P
     const isLegacy = !trust.pwKdf;
     const { dekRaw, canonical } = await unwrapByPassword(password, fromB64(trust.salt), trust.wrapPw, isLegacy);
     dekKey = await importDekKey(dekRaw);
+    setAuthSecret(null);
+    if (trust.authWrap) {
+      try {
+        setAuthSecret(await open(dekKey, trust.authWrap, authAad(meta.vaultId)));
+      } catch {
+        /* lớp bọc hỏng: két vẫn mở được, chỉ là phải mở bằng 12 từ để đăng nhập server */
+      }
+    }
     if (isLegacy || !canonical) await migrateDeviceTrustKdf(meta.vaultId, dekRaw, password);
     return;
   }
@@ -925,6 +1001,7 @@ export async function unlockWithPassword(meta: VaultRecord, password: string): P
   if (meta.wrapPw && meta.salt) {
     const { dekRaw } = await unwrapByPassword(password, fromB64(meta.salt), meta.wrapPw, !meta.pwKdf);
     dekKey = await importDekKey(dekRaw);
+    setAuthSecret(null); // két bản cũ: chưa có khóa đăng nhập cho tới lần mở bằng 12 từ
     await relocatePasswordWrapToDevice(meta.vaultId, dekRaw, password);
     return;
   }
@@ -940,10 +1017,14 @@ export async function unlockWithSeed(meta: VaultRecord, seed: string): Promise<v
   const dekRaw = await unwrapDekRaw(kek, meta.wrapSeed);
   dekKey = await importDekKey(dekRaw);
   pendingDekRaw = null;
+  setAuthSecret(await deriveAuthSecret(seed));
 
   if (isLegacySeed) await migrateSeedKdf(dekRaw, seed);
 
-  if (await hasDeviceTrust(meta.vaultId)) return;
+  if (await hasDeviceTrust(meta.vaultId)) {
+    await ensureAuthWrap(meta.vaultId);
+    return;
+  }
 
   if (meta.wrapPw && meta.salt) {
     // Két cũ còn wrapPw kẹt trong VaultRecord — dời sang local-only ĐÚNG NGUYÊN
@@ -960,6 +1041,7 @@ export async function unlockWithSeed(meta: VaultRecord, seed: string): Promise<v
     } catch {
       /* chưa dời được thì để lần sau — wrapPw cũ vẫn còn, không mất gì */
     }
+    await ensureAuthWrap(meta.vaultId);
     return;
   }
 
@@ -1541,6 +1623,7 @@ export function resetVault(): void {
   localStorage.removeItem(STORAGE_KEY);
   dekKey = null;
   pendingDekRaw = null;
+  setAuthSecret(null);
   indexCache = null;
   indexRev = 0;
   // xóa luôn ciphertext file + DeviceTrust (cùng 1 DB) trong máy

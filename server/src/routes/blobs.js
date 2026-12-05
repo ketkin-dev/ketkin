@@ -24,15 +24,15 @@ router.put('/:blobId', rateLimit({ windowMs: 60_000, max: 40 }), async (req, res
   const { blobId } = req.params;
   if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
 
-  const telegramId = req.auth.telegramId;
+  const acct = req.auth.acct;
   let dir;
   try {
-    dir = await ensureUserDir(telegramId);
+    dir = await ensureUserDir(acct);
   } catch {
     return res.status(500).json({ error: 'khong tao duoc thu muc luu' });
   }
 
-  const dest = blobPath(telegramId, blobId);
+  const dest = blobPath(acct, blobId);
   const tmp = `${dest}.${process.pid}.${Date.now()}.tmp`;
   if (fs.existsSync(dest)) return res.status(409).json({ error: 'blob da ton tai' });
 
@@ -105,7 +105,7 @@ router.get('/:blobId', rateLimit({ windowMs: 60_000, max: 120 }), (req, res) => 
   const { blobId } = req.params;
   if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
 
-  const dest = blobPath(req.auth.telegramId, blobId);
+  const dest = blobPath(req.auth.acct, blobId);
   fs.stat(dest, (err, st) => {
     if (err) return res.status(404).json({ error: 'khong tim thay' });
     res.setHeader('Content-Length', String(st.size));
@@ -123,7 +123,7 @@ router.delete('/:blobId', rateLimit({ windowMs: 60_000, max: 60 }), async (req, 
   const { blobId } = req.params;
   if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
   try {
-    await deleteBlob(req.auth.telegramId, blobId);
+    await deleteBlob(req.auth.acct, blobId);
     res.json({ ok: true });
   } catch (e) {
     next(e);

@@ -2,105 +2,129 @@
 
 Backend tối giản cho đúng 2 việc:
 
-1. **Xác thực Telegram `initData`** ở server (bot token thật chỉ sống ở đây, không
-   bao giờ nhúng vào Mini App chạy trên trình duyệt).
-2. **Lưu/trả lại** vault đã mã hóa + file ciphertext, tra theo `telegram_id`.
+1. **Đăng nhập bằng chữ ký**: tài khoản là một khóa công khai Ed25519 mà app sinh từ
+   12 từ của người dùng. Đăng nhập = ký một thử thách server cấp. Server không giữ ID
+   Telegram, tên hay số điện thoại — không biết két nào của ai.
+2. **Lưu/trả lại** vault đã mã hóa + file ciphertext, tra theo mã tài khoản
+   (`accountId` = SHA-256 của khóa công khai).
 
 Server **không bao giờ thấy** mật khẩu, seed phrase, DEK hay plaintext — chỉ nhận
 và trả lại đúng những gì client đã mã hóa trước khi gửi lên. Không DB ngoài, không
 module native phải compile — vault lưu thành file JSON phẳng, file lưu trực tiếp
-xuống đĩa theo thư mục mỗi user. Đủ cho quy mô cá nhân/nhóm nhỏ; xem mục "Giới hạn"
-ở cuối để biết khi nào cần đổi sang DB thật.
+xuống đĩa theo thư mục mỗi tài khoản. Đủ cho quy mô cá nhân/nhóm nhỏ; xem mục "Giới
+hạn" ở cuối để biết khi nào cần đổi sang DB thật.
 
 ## Chạy thử
 
 ```bash
 cp .env.example .env
 # sửa .env: BOT_TOKEN (token thật từ @BotFather), SESSION_SECRET (chuỗi ngẫu nhiên dài),
-# ALLOWED_ORIGIN (domain Mini App đã deploy, vd https://ketkin-x7k2.web.zaka.live)
+# ALLOWED_ORIGIN (domain Mini App đã deploy), API_ORIGIN (domain của chính API này)
 npm install
 npm run dev        # http://localhost:8787
 ```
 
-## Test API bằng curl (không cần mở Telegram)
+## Đăng nhập bằng khóa (ketkin-auth/1)
+
+Cách dẫn khóa phía app (mọi bản app — web, Android — phải ra cùng một khóa):
+
+```
+bip39Seed  = BIP39 mnemonicToSeed(12 từ đã chuẩn hóa, passphrase rỗng)   // PBKDF2-SHA512, 2048 vòng
+authSecret = HKDF-SHA256(ikm = bip39Seed, salt = "ketkin", info = "ketkin/auth-ed25519/v1", 32 byte)
+publicKey  = Ed25519(authSecret)
+accountId  = hex(SHA-256(publicKey))
+```
+
+Khóa đăng nhập tách hẳn khỏi khóa mở két (Argon2id + salt riêng): lộ khóa đăng nhập
+không mở được két. Ví dụ kiểm tra (12 từ chuẩn BIP39 dùng để thử, KHÔNG dùng thật):
+`abandon ×11 about` → `pub = P5ACRbqgTZ89KhjGYdC3sAcZZHw2SnSNogbbKdqW_vw`,
+`accountId = a0e7ad3873044fcdca20a6a4a04b6137e6ba9845a683593869071bc7f1745351`.
+
+Chuỗi được ký (UTF-8, mỗi dòng cách nhau `\n`, không có dòng trống cuối):
+
+```
+ketkin-auth/1
+purpose: <login | register | delete>
+audience: <API_ORIGIN, vd https://api.example.org>
+nonce: <nonce từ /api/auth/challenge>
+pub: <khóa công khai base64url, 43 ký tự>
+```
+
+- `purpose` gắn chữ ký với một việc: chữ ký đăng nhập không dùng được để xóa két.
+- `audience` là origin API mà app đang gọi (app tự biết, KHÔNG lấy từ server): chữ ký xin
+  cho một server giả không dùng lại được ở server thật.
+- `nonce` sống `CHALLENGE_TTL_SECONDS` (mặc định 120 giây), dùng một lần, bị đốt cả khi
+  chữ ký sai.
+
+**Telegram chỉ dùng để chống tài khoản rác**: tạo tài khoản MỚI phải gửi kèm `initData`
+còn mới của Telegram; mỗi người Telegram tạo tối đa `REGISTRATIONS_PER_TELEGRAM_USER_PER_DAY`
+tài khoản/ngày. Bộ đếm chỉ nằm trong RAM, khóa bằng HMAC của ID; ID Telegram không được
+ghi xuống đĩa và không lưu cạnh tài khoản. Đăng nhập về sau không cần Telegram.
+
+## Kiểm thử
+
+`scripts/test-auth.mjs` chạy 28 bước trên một server thử đang chạy: tạo tài khoản,
+đăng nhập, dùng lại nonce, sai mục đích, sai audience, chữ ký khóa khác, initData giả,
+giới hạn tạo tài khoản, két/file tách theo tài khoản, xóa két cần chữ ký mới, token cũ
+hết hiệu lực sau khi xóa, trên đĩa không có ID Telegram.
 
 ```bash
-# 1) Sinh initData giả lập, ký đúng bằng BOT_TOKEN trong .env
-node scripts/make-test-initdata.js 7290322358 > /tmp/initdata.txt
+# server thử: dữ liệu riêng, token thử (không dùng .env thật)
+PORT=8799 BOT_TOKEN=test-only SESSION_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") \
+  ALLOWED_ORIGIN=http://localhost:5173 API_ORIGIN=http://127.0.0.1:8799 DATA_DIR=/tmp/ketkin-test node src/index.js &
 
-# 2) Đổi initData lấy session token
-TOKEN=$(curl -s -X POST http://localhost:8787/api/auth/telegram \
-  -H 'Content-Type: application/json' \
-  -d "{\"initData\": \"$(cat /tmp/initdata.txt)\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
-
-# 3) Chưa có két -> 404
-curl -s http://localhost:8787/api/vault -H "Authorization: Bearer $TOKEN"
-
-# 4) Tạo/ghi vault (ví dụ tối giản, thực tế client gửi đúng VaultRecord từ vaultStore.ts)
-curl -s -X PUT http://localhost:8787/api/vault \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"schema":3,"vaultId":"abc","salt":"...","saltSeed":"...","wrapPw":{},"wrapSeed":{},"kdf":{},"folders":[],"items":[]}'
-
-# 5) Đọc lại -> phải ra đúng record vừa ghi
-curl -s http://localhost:8787/api/vault -H "Authorization: Bearer $TOKEN"
-
-# 6) Upload 1 file ciphertext giả (binary bất kỳ) rồi đọc lại
-echo "noi dung gia lap ciphertext" > /tmp/fake.bin
-curl -s -X PUT http://localhost:8787/api/blobs/test.v1 \
-  -H "Authorization: Bearer $TOKEN" --data-binary @/tmp/fake.bin
-curl -s http://localhost:8787/api/blobs/test.v1 -H "Authorization: Bearer $TOKEN"
+BASE=http://127.0.0.1:8799 AUDIENCE=http://127.0.0.1:8799 BOT_TOKEN=test-only DATA_DIR=/tmp/ketkin-test \
+  node scripts/test-auth.mjs
 ```
 
-Trên Windows PowerShell thay bước (1)-(2) bằng:
-```powershell
-node scripts/make-test-initdata.js 7290322358 > initdata.txt
-$body = @{ initData = (Get-Content initdata.txt -Raw).Trim() } | ConvertTo-Json
-$resp = Invoke-RestMethod -Method Post -Uri http://localhost:8787/api/auth/telegram -ContentType 'application/json' -Body $body
-$token = $resp.token
-Invoke-RestMethod -Uri http://localhost:8787/api/vault -Headers @{ Authorization = "Bearer $token" }
-```
+`scripts/make-test-initdata.js` vẫn sinh được initData giả lập (ký bằng `BOT_TOKEN`) để
+thử `/api/auth/register` bằng tay.
 
 ## API
 
 | Method | Path | Auth | Ghi chú |
 |---|---|---|---|
-| POST | `/api/auth/telegram` | — | Body `{initData}` → `{token, user}`. Verify HMAC + `auth_date` không quá cũ. |
+| POST | `/api/auth/challenge` | — | Body `{purpose}` (`login`/`register`/`delete`) → `{nonce, expiresIn}`. |
+| POST | `/api/auth/register` | — | Body `{pub, nonce, sig, initData}` → `{token, accountId, created}`. Tài khoản đã có → coi như đăng nhập (`created: false`). Quá giới hạn → 429 `REGISTRATION_LIMIT`. |
+| POST | `/api/auth/login` | — | Body `{pub, nonce, sig}` → `{token, accountId}`. Chưa có tài khoản → 404 `ACCOUNT_NOT_FOUND`. |
 | GET | `/api/vault` | Bearer | Trả `VaultRecord` đã lưu, hoặc 404 nếu chưa tạo két. |
 | PUT | `/api/vault` | Bearer | Ghi đè toàn bộ `VaultRecord` (client luôn gửi full object). |
-| DELETE | `/api/vault` | Bearer + initData mới | Xóa vault + backup + toàn bộ blob của user này. Bắt buộc header `X-Telegram-Init-Data` (initData ký ≤ `FRESH_INIT_DATA_MAX_AGE_SECONDS`, mặc định 10 phút, đúng user của token). Thiếu/cũ → 401 `FRESH_INIT_DATA_REQUIRED`; khác user → 403. |
+| DELETE | `/api/vault` | Bearer + chữ ký mới | Xóa vault + backup + toàn bộ blob + chính tài khoản. Bắt buộc header `X-Ketkin-Proof: <nonce>.<sig>` (nonce xin với `purpose: delete`, ký bằng khóa của đúng tài khoản). Thiếu/sai → 401 `FRESH_PROOF_REQUIRED`. |
 | PUT | `/api/blobs/:blobId` | Bearer | Ghi ciphertext file (stream thẳng xuống đĩa). **Bất biến**: blobId đã tồn tại → 409 (sửa file = tạo blob mới). |
 | GET | `/api/blobs/:blobId` | Bearer | Stream ciphertext file về. |
 | DELETE | `/api/blobs/:blobId` | Bearer | Xóa mềm: chuyển vào `.trash`, tự dọn sau `BLOB_TRASH_SECONDS` (mặc định 3 ngày). Trash vẫn tính vào quota. |
 
-`Bearer` = token lấy từ `/api/auth/telegram`, hết hạn sau `SESSION_TTL_SECONDS` (mặc
-định 24h) — Mini App phải tự gửi lại `initData` để lấy token mới khi hết hạn (Telegram
-WebApp SDK luôn có `initData` sẵn, không cần hỏi lại user). `initData` dùng để đăng nhập
-không được cũ hơn `INIT_DATA_MAX_AGE_SECONDS` (mặc định 1h).
+`Bearer` = token từ `/api/auth/login` hoặc `/register`, hết hạn sau `SESSION_TTL_SECONDS`
+(mặc định 24h) — app tự ký thử thách mới để lấy token khác, không hỏi lại người dùng.
+Tài khoản đã xóa thì token cũ hết dùng được ngay, kể cả khi chưa hết hạn.
 
-Vì sao xóa két cần initData mới: token Bearer sống 24h, lộ token (log, máy bị mượn) thì
+Vì sao xóa két cần chữ ký mới: token Bearer sống 24h, lộ token (log, máy bị mượn) thì
 kẻ khác chỉ đọc được ciphertext — nhưng nếu chỉ cần token là xóa được thì mất sạch. Đòi
-initData vừa ký buộc thao tác xóa phải đến từ chính Telegram của chủ két, ngay lúc đó.
+chữ ký mới buộc thao tác xóa phải đến từ người đang giữ 12 từ (hoặc máy đã mở két).
 
 ### Sao lưu & khôi phục
 
 - Mỗi lần `PUT /api/vault`, bản đang có được chép sang
-  `data/vault-backups/<telegramId>/<epoch>.json` — tối đa 1 bản mỗi
+  `data/vault-backups/<accountId>/<epoch>.json` — tối đa 1 bản mỗi
   `VAULT_BACKUP_INTERVAL_SECONDS` (mặc định 1h), giữ `VAULT_BACKUP_KEEP` bản mới nhất
   (mặc định 48 ≈ 2 ngày). Backup chỉ là ciphertext, như file gốc.
 - Khôi phục thủ công (khi client ghi hỏng / bị ghi đè): dừng server, chép bản backup muốn
-  dùng đè lên `data/vaults/<telegramId>.json`, chạy lại server.
-- Blob bị xóa nằm ở `data/blobs/<telegramId>/.trash/<blobId>.<ms>`; khôi phục = đổi tên về
-  `data/blobs/<telegramId>/<blobId>` trước khi bị dọn.
-- `DELETE /api/vault` xóa luôn backup và trash — đó là chủ đích của "xóa két".
+  dùng đè lên `data/vaults/<accountId>.json`, chạy lại server.
+- Blob bị xóa nằm ở `data/blobs/<accountId>/.trash/<blobId>.<ms>`; khôi phục = đổi tên về
+  `data/blobs/<accountId>/<blobId>` trước khi bị dọn.
+- Tài khoản: `data/accounts/<accountId>.json` = `{pub, createdAt}`, không gì khác.
+- `DELETE /api/vault` xóa luôn backup, trash và tài khoản — đó là chủ đích của "xóa két".
 
-### Biến môi trường mới (xem `.env.example`)
+### Biến môi trường (xem `.env.example`)
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `INIT_DATA_MAX_AGE_SECONDS` | 3600 | initData cũ hơn → không cho đăng nhập |
-| `FRESH_INIT_DATA_MAX_AGE_SECONDS` | 600 | độ "mới" bắt buộc cho thao tác xóa két |
+| `API_ORIGIN` | (theo request) | origin công khai của API, nằm trong chuỗi app ký — **đặt rõ khi deploy** |
+| `CHALLENGE_TTL_SECONDS` | 120 | thử thách đăng nhập sống bao lâu |
+| `INIT_DATA_MAX_AGE_SECONDS` | 3600 | initData (chỉ dùng lúc tạo tài khoản) cũ hơn → từ chối |
+| `REGISTRATIONS_PER_TELEGRAM_USER_PER_DAY` | 3 | số tài khoản mới mỗi người Telegram/ngày |
 | `VAULT_BACKUP_INTERVAL_SECONDS` | 3600 | khoảng cách tối thiểu giữa 2 bản backup |
-| `VAULT_BACKUP_KEEP` | 48 | số bản backup giữ lại mỗi user |
+| `VAULT_BACKUP_KEEP` | 48 | số bản backup giữ lại mỗi tài khoản |
 | `BLOB_TRASH_SECONDS` | 259200 | thời gian blob đã xóa nằm trong trash |
 
 ### Header bảo mật ở chỗ host frontend
@@ -124,14 +148,12 @@ header đầy đủ và cách công bố/kiểm tra mã băm mỗi bản build: 
 
 ## Những gì CHƯA làm (nói thật)
 
-- **Chưa nối với frontend**: `vaultStore.ts` hiện vẫn đọc/ghi `localStorage` +
-  `IndexedDB` tại máy, chưa gọi API này. Cần sửa `vaultStore.ts` để sau khi mở/khóa
-  két thì đồng bộ với `/api/vault` và `/api/blobs/*` thay vì (hoặc cùng với, để vẫn
-  dùng được offline) lưu cục bộ — đây là việc tiếp theo, chưa làm trong lượt này.
-- **Chưa deploy, chưa test với Telegram thật**: đã chạy test end-to-end trên máy local
-  (initData tự ký bằng BOT_TOKEN: đăng nhập, initData quá hạn, backup, blob bất biến,
-  trash, xóa két cần initData mới, rate-limit theo user) — tất cả đạt. Trước production
-  vẫn cần thử trong Telegram thật.
+- **Chưa nối với frontend**: app đã sinh được khóa đăng nhập và ký thử thách
+  (`src/lib/identity.ts`, `signAuth()` trong `vaultStore.ts`), nhưng `vaultStore.ts` vẫn
+  đọc/ghi `localStorage` + `IndexedDB` tại máy, chưa gọi API này. Nối đồng bộ là bước tiếp theo.
+- **Chưa deploy, chưa test với Telegram thật**: đã chạy `scripts/test-auth.mjs` (28 bước)
+  trên máy local, và đã thử app trên trình duyệt ký thử thách → server chấp nhận. Trước
+  production vẫn cần thử trong Telegram thật.
 - **HTTPS**: server này tự nó chạy HTTP thuần (`app.listen`), không tự có TLS. Khi
   deploy, đặt sau Nitro/nginx/Caddy/Cloudflare làm TLS termination, và nhớ bật
   `TRUST_PROXY=1` trong `.env` nếu làm vậy.
@@ -147,14 +169,18 @@ header đầy đủ và cách công bố/kiểm tra mã băm mỗi bản build: 
   nằm trong AAD của chỉ mục mã hóa, mỗi máy nhớ rev cao nhất từng thấy. Server không cần
   làm gì thêm, nhưng phải lưu nguyên vẹn `index` + `rev` client gửi lên. Giới hạn: máy
   mới (chưa có mốc) tin bản đầu tiên server đưa.
-- **Metadata server còn thấy** (từ schema 5): vaultId + phần đầu mở két, `rev` (số lần
-  ghi), số blob, kích thước đã làm tròn (Padmé), thời điểm ghi/tải lên, IP. Cây thư
-  mục, loại mục, thời gian, kích thước thật, liên kết mục↔blob đều nằm trong `index`
-  mã hóa; id blob là chuỗi ngẫu nhiên.
-- **Rate-limit trong RAM, 1 instance**: chạy nhiều instance phía sau load balancer thì
-  mỗi instance có bucket riêng, rate-limit không còn chính xác (phải chuyển sang Redis).
+- **Metadata server còn thấy** (từ schema 5): khóa công khai đăng nhập, vaultId + phần
+  đầu mở két, `rev` (số lần ghi), số blob, kích thước đã làm tròn (Padmé), thời điểm
+  ghi/tải lên, IP. Cây thư mục, loại mục, thời gian, kích thước thật, liên kết mục↔blob
+  đều nằm trong `index` mã hóa; id blob là chuỗi ngẫu nhiên.
+- **Lúc tạo tài khoản server có thấy initData** (trong đó có ID Telegram) — code này không
+  ghi nó xuống đĩa, nhưng một server bị sửa thì có thể ghi lại đúng lúc đó. Mã nguồn mở chỉ
+  chứng minh code công bố, không chứng minh code đang chạy; người cần ẩn danh với cả nhà
+  vận hành nên chạy server riêng.
+- **Thử thách, bộ đếm và rate-limit nằm trong RAM, 1 instance**: chạy nhiều instance phía
+  sau load balancer thì phải chuyển sang kho chung (Redis); khởi động lại server thì các
+  nonce đang chờ mất (app chỉ việc xin nonce mới).
 - **Hạn mức dung lượng tính bằng quét thư mục** (`dirSize`) mỗi lần upload — chấp nhận
-  được với vài trăm file/user, chậm dần nếu một user có hàng chục nghìn file.
-- **Không audit log / không giám sát bất thường** (vd 1 IP gọi `/api/auth/telegram`
-  liên tục với nhiều `telegram_id` khác nhau) — nên thêm logging có cấu trúc trước khi
-  public rộng.
+  được với vài trăm file/tài khoản, chậm dần nếu một tài khoản có hàng chục nghìn file.
+- **Không audit log / không giám sát bất thường** (vd 1 IP xin thử thách liên tục) — nên
+  thêm logging có cấu trúc (không ghi khóa công khai cạnh IP) trước khi public rộng.

@@ -2409,6 +2409,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // 2 màn "làm việc" (duyệt két / xem chi tiết) cần vùng rộng trên desktop — các màn
   // đăng nhập/tạo két thì giữ khung hẹp kiểu điện thoại cho gọn.
   const isWorkScreen = screen === 'vault' || screen === 'detail' || screen === 'settings';
+  // mã tài khoản (từ khóa đăng nhập đang trong RAM) — chỉ tính khi mở màn Cài đặt
+  const account = screen === 'settings' ? V.accountInfo() : null;
 
   const headerTitle =
     screen === 'vault'
@@ -3962,6 +3964,35 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     chính — một lần bấm nhầm là mất sạch dữ liệu trên máy. */}
                 {screen === 'settings' && (
                   <div>
+                    <section className="mb-5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                        <KeyRound size={14} /> {t('Mã tài khoản', 'Account code')}
+                      </div>
+                      {account ? (
+                        <>
+                          <div
+                            className="mono mb-1.5 w-fit select-all rounded-lg border border-line bg-well px-2.5 py-1.5 text-[0.78rem] tracking-wide text-text-light"
+                            title={account.accountId}
+                          >
+                            {account.fingerprint}
+                          </div>
+                          <p className="text-[0.68rem] leading-snug text-text-dark">
+                            {t(
+                              'Sinh từ 12 từ của bạn. Server chỉ biết mã này để nhận ra két — không biết bạn là ai trên Telegram. Cùng 12 từ thì máy nào cũng ra đúng mã này.',
+                              'Derived from your 12 words. The server only knows this code to recognise the vault — not who you are on Telegram. The same 12 words give the same code on any device.'
+                            )}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[0.68rem] leading-snug text-text-dark">
+                          {t(
+                            'Máy này chưa có khóa đăng nhập. Khóa két rồi mở lại bằng 12 từ một lần để tạo.',
+                            'This device has no sign-in key yet. Lock the vault and open it once with the 12 words to create it.'
+                          )}
+                        </p>
+                      )}
+                    </section>
+
                     <section className="mb-5">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
                         <Timer size={14} /> {t('Tự khóa két', 'Auto-lock')}

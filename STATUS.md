@@ -1,5 +1,34 @@
 # Két Kín - trang thái ban chay
 
+## v33 (2026-12-05) — đăng nhập bằng cặp khóa sinh từ 12 từ (ketkin-auth/1)
+- Tài khoản server = khóa công khai Ed25519 sinh từ 12 từ; `accountId` = SHA-256 của nó.
+  Dẫn khóa: BIP39 seed → HKDF-SHA256 ("ketkin", "ketkin/auth-ed25519/v1") → Ed25519.
+  Tách hẳn khỏi khóa mở két (Argon2id + salt riêng). Thư viện mới: `@noble/curves` 1.9.7 (MIT).
+- App (`src/lib/identity.ts`, `vaultStore.ts`):
+  - mở két bằng 12 từ / tạo két → có khóa đăng nhập trong RAM, xóa trắng khi khóa két;
+  - khóa đăng nhập được bọc bằng DEK và cất trong DeviceTrust của máy (`authWrap`, không
+    đồng bộ), nên mở bằng mật khẩu vẫn ký được; máy cũ chưa có thì mở bằng 12 từ một lần;
+  - `accountInfo()`, `signAuth()`; màn Cài đặt hiện "Mã tài khoản" (16 ký tự đầu);
+  - trang "góc nhìn server" hiện `account_id`.
+- Server:
+  - `/api/auth/challenge`, `/register` (kèm initData — chỉ chống tài khoản rác, tối đa 3
+    tài khoản/người Telegram/ngày, đếm trong RAM bằng HMAC, KHÔNG lưu ID Telegram),
+    `/login`; bỏ `/api/auth/telegram`;
+  - nonce 1 lần, 120 giây, gắn mục đích (login/register/delete); chuỗi ký có `audience`
+    (`API_ORIGIN`) chống chuyển tiếp chữ ký sang server khác;
+  - két, sao lưu, file lưu theo `accountId`; token của tài khoản đã xóa hết dùng ngay;
+  - xóa két cần chữ ký "delete" mới (`X-Ketkin-Proof`) thay cho initData mới; xóa luôn tài khoản.
+- Kiểm thử:
+  - `server/scripts/test-auth.mjs`: 28/28 bước đúng (nonce dùng lại, sai mục đích, sai
+    audience, khóa khác, initData giả, giới hạn đăng ký, tách dữ liệu theo tài khoản, xóa,
+    không có ID Telegram trên đĩa);
+  - app trên trình duyệt ký → server thật chấp nhận (đăng ký + đăng nhập);
+  - khóa dẫn bằng `node:crypto` thuần (không noble) khớp từng byte với app, kể cả 12 từ
+    gõ lệch hoa/thường, thừa dấu cách; ví dụ `abandon ×11 about` → `a0e7ad38…5351`;
+  - két mới, két cũ (mở bằng 12 từ rồi bằng mật khẩu) đều ra đúng một mã tài khoản.
+- Chưa làm: app chưa gọi server (bước "nối server" tiếp theo).
+- Root mới: `daea34b5…604e` (92 file).
+
 ## v32 (2026-12-05) — bỏ giới hạn 3 dòng, bỏ copy 12 từ, màn Cài đặt
 - Danh sách hiện hết thư mục và mục, không còn nút "+N mục" và không cuộn lồng bên
   trong. Giới hạn 3 dòng cũ để giữ nút "Tải file lên" ở gần; nay thanh nút dưới đã dính

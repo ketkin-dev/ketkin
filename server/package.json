@@ -4,7 +4,7 @@
   "type": "module",
   "version": "0.1.0",
   "license": "AGPL-3.0-only",
-  "description": "Backend xác thực Telegram initData + lưu vault/blob đã mã hóa theo telegram_id. Không bao giờ thấy plaintext, mật khẩu, seed hay DEK.",
+  "description": "Backend đăng nhập bằng chữ ký khóa sinh từ 12 từ + lưu vault/blob đã mã hóa theo mã tài khoản. Không bao giờ thấy plaintext, mật khẩu, seed hay DEK.",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js"

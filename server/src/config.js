@@ -9,16 +9,22 @@ function required(name) {
 export const config = {
   port: Number(process.env.PORT || 8787),
 
-  // Token bot THẬT, chỉ nằm ở server — không bao giờ gửi về client.
+  // Token bot THẬT, chỉ nằm ở server — không bao giờ gửi về client. Chỉ dùng để kiểm
+  // initData lúc tạo tài khoản mới.
   botToken: required('BOT_TOKEN'),
 
   sessionSecret: required('SESSION_SECRET'),
   sessionTtlSeconds: Number(process.env.SESSION_TTL_SECONDS || 86400),
-  // initData chỉ dùng để ĐỔI lấy session ngay lúc mở app — không cần sống lâu.
+  // initData CHỈ dùng lúc tạo tài khoản mới (chống tạo tài khoản rác) — không cần sống lâu.
   initDataMaxAgeSeconds: Number(process.env.INIT_DATA_MAX_AGE_SECONDS || 3600),
-  // Thao tác phá hủy (xóa két) bắt initData MỚI: người dùng vừa mở app từ Telegram
-  // trong khoảng này. Chỉ có session token (bị lộ) thì không xóa được.
-  freshInitDataMaxAgeSeconds: Number(process.env.FRESH_INIT_DATA_MAX_AGE_SECONDS || 600),
+  // Mỗi người Telegram tạo tối đa bấy nhiêu tài khoản/ngày (đếm trong RAM, không lưu ID).
+  registrationsPerTelegramUserPerDay: Number(process.env.REGISTRATIONS_PER_TELEGRAM_USER_PER_DAY || 3),
+
+  // Origin công khai của API này, vd https://api.example.org — nằm trong chuỗi client ký,
+  // nên chữ ký xin cho server khác không dùng lại được ở đây. Thiếu thì lấy theo request.
+  apiOrigin: process.env.API_ORIGIN || null,
+  // Thử thách đăng nhập (nonce) sống bao lâu (giây), dùng 1 lần.
+  challengeTtlSeconds: Number(process.env.CHALLENGE_TTL_SECONDS || 120),
 
   allowedOrigin: required('ALLOWED_ORIGIN'),
 
@@ -39,6 +45,10 @@ export const config = {
 
 if (config.sessionSecret.length < 16) {
   throw new Error('SESSION_SECRET quá ngắn — dùng chuỗi ngẫu nhiên dài ít nhất 32 ký tự.');
+}
+
+if (!config.apiOrigin) {
+  console.warn('[cảnh báo] Chưa đặt API_ORIGIN — chữ ký đăng nhập sẽ so với origin lấy từ request. Đặt rõ khi deploy.');
 }
 
 if (config.vaultBackupKeep * config.vaultBackupIntervalSeconds <= config.sessionTtlSeconds) {

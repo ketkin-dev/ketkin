@@ -17,7 +17,7 @@ app.use(
   cors({
     origin: config.allowedOrigin, // CHỈ domain Mini App thật — không để "*"
     methods: ['GET', 'PUT', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Telegram-Init-Data'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Ketkin-Proof'],
     maxAge: 86400,
   })
 );

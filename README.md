@@ -58,8 +58,8 @@ scripts/                verify-release.mjs, check-licenses.mjs
 verify/                 trang kiểm tra mã băm độc lập (không nằm trong bản build)
 tests/                  script kiểm thử tự động (puppeteer)
 STATUS.md               nhật ký từng bản và những gì đã kiểm chứng
-server/                 backend Node riêng: verify Telegram initData + lưu vault/blob
-                        theo telegram_id (xem server/README.md) — CHƯA nối với frontend
+server/                 backend Node riêng: đăng nhập bằng chữ ký khóa sinh từ 12 từ + lưu
+                        vault/blob theo mã tài khoản (xem server/README.md) — CHƯA nối với frontend
 ```
 
 ## Dữ liệu nằm ở đâu
@@ -88,11 +88,12 @@ Không có đồng bộ nhiều máy; cũng không có cách khôi phục nếu 
     là bị lộ két trên đúng máy đó — đánh đổi này được báo rõ cho người dùng trong app.
 - File: mỗi file có khóa AES-GCM 256 riêng, khóa này lại được bọc bằng DEK của két.
 - Mọi thứ lưu xuống máy đều là ciphertext; mở khóa sai thì không đọc được gì.
-- Đây là bản demo/prototype: chưa có backend xác thực `initData` của Telegram (token trên
-  trang vẫn là token giả), chưa có rate-limit chống dò mật khẩu online, chưa đồng bộ nhiều máy
-  thật (có `server/` nhưng chưa nối `vaultStore.ts` vào). Trước khi mở cho người dùng thật:
-  thêm server verify `initData` (bot token không được nhúng vào Mini App), nối `vaultStore.ts`
-  với `server/` để đồng bộ đúng phần `VaultRecord` (không có `wrapPw`), và thêm rate-limit.
+- Đăng nhập server: tài khoản là khóa công khai Ed25519 sinh từ 12 từ (`src/lib/identity.ts`),
+  đăng nhập bằng cách ký thử thách. Server không lưu ID Telegram; Telegram chỉ dùng để chống
+  tạo tài khoản rác. Khóa đăng nhập tách khỏi khóa mở két. Chi tiết: `server/README.md`.
+- Đây là bản demo/prototype: app chưa đồng bộ nhiều máy thật (có `server/` nhưng chưa nối
+  `vaultStore.ts` vào). Trước khi mở cho người dùng thật: nối `vaultStore.ts` với `server/` để
+  đồng bộ đúng phần `VaultRecord` (không có `wrapPw`), rồi thử trong Telegram thật.
 - **Tương thích ngược**: két tạo bằng các bản trước (PBKDF2/wordlist cũ, hoặc `wrapPw` còn
   kẹt chung trong record) vẫn mở được bình thường bằng đúng mật khẩu/seed cũ — mở xong tự
   nâng cấp/dời chỗ ngầm, không cần làm gì, không mất dữ liệu.
