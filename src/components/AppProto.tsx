@@ -2430,10 +2430,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
    * ghi hết vào đó. Trùng tên với file đã có ở đó thì thêm " (2)", " (3)"… — không ghi đè.
    */
   async function saveAllToFolder() {
-    type DirPicker = (o: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+    type DirPicker = (o: { mode: 'readwrite'; startIn: 'downloads'; id: string }) => Promise<FileSystemDirectoryHandle>;
     let root: FileSystemDirectoryHandle;
     try {
-      root = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({ mode: 'readwrite' });
+      // mở sẵn ở Downloads. Trình duyệt không cho chọn thẳng Downloads / Desktop / ổ đĩa
+      // ("contains system files") → người dùng tạo thư mục con trong hộp chọn (hướng dẫn ở hộp "Lưu vào máy")
+      root = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({
+        mode: 'readwrite',
+        startIn: 'downloads',
+        id: 'ketkin-export',
+      });
     } catch (e) {
       if ((e as DOMException)?.name !== 'AbortError') setError(t('Không mở được hộp chọn thư mục — bấm "Lưu…" từng file.', 'Could not open the folder picker — use "Save…" for each file.'));
       return;
@@ -2445,7 +2451,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       setBusy(t(`Đang lưu ${i + 1}/${todo.length}: "${p.name}" …`, `Saving ${i + 1}/${todo.length}: "${p.name}" …`));
       try {
         let dir = root;
-        for (const seg of p.dir.split('/').filter(Boolean)) dir = await dir.getDirectoryHandle(safeName(seg), { create: true });
+        const segs = p.dir.split('/').filter(Boolean);
+        // đã chọn (hoặc vừa tạo) đúng thư mục tên "122" → lưu thẳng vào đó, không lồng 122/122
+        if (saveFolderName && root.name === safeName(saveFolderName) && segs[0] === saveFolderName) segs.shift();
+        for (const seg of segs) dir = await dir.getDirectoryHandle(safeName(seg), { create: true });
         const m = /^(.*?)(\.[^.]*)?$/.exec(p.name);
         let name = p.name;
         for (let n = 2; n < 1000; n++) {
@@ -4687,6 +4696,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             <>
                               <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
                                 {t('Đã giải mã trên máy bạn. Chọn chỗ để lưu thư mục.', 'Decrypted on your device. Choose where to save the folder.')}
+                              </p>
+                              <p className="mx-1 mb-3 rounded-xl border border-line bg-well px-3 py-2 text-[0.74rem] leading-snug text-text-main">
+                                {saveFolderName
+                                  ? t(
+                                      `Hộp chọn mở ở Downloads: bấm "New folder" (Thư mục mới), đặt tên "${saveFolderName}" rồi bấm "Select folder". Windows không cho chọn thẳng Downloads hay Desktop.`,
+                                      `The picker opens in Downloads: click "New folder", name it "${saveFolderName}", then "Select folder". Downloads or Desktop itself can't be chosen.`
+                                    )
+                                  : t(
+                                      'Hộp chọn mở ở Downloads: bấm "New folder" (Thư mục mới) rồi chọn thư mục đó. Windows không cho chọn thẳng Downloads hay Desktop.',
+                                      "The picker opens in Downloads: click 'New folder' and choose it. Downloads or Desktop itself can't be chosen."
+                                    )}
                               </p>
                               <button
                                 onClick={() => void saveAllToFolder()}

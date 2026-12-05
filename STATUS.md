@@ -1,5 +1,10 @@
 # Két Kín - trang thái ban chay
 
+## v54f (2026-12-06) — lưu thư mục khi Windows chặn Downloads
+- Trình duyệt (WebView2 của Telegram Desktop) không cho web app chọn thẳng Downloads / Desktop / ổ đĩa ("Can't open this folder… contains system files").
+- Hộp chọn giờ mở sẵn ở Downloads (startIn) và nhớ chỗ lần trước (id). Hộp "Lưu vào máy" ghi hướng dẫn: bấm "New folder", đặt tên đúng tên thư mục trong két, rồi chọn nó.
+- Chọn thư mục đúng tên đó → lưu thẳng vào, không lồng 122/122. Chọn thư mục tên khác → tạo 122 bên trong như trước.
+
 ## v54e (2026-12-06) — cỡ biểu tượng trong dạng lưới
 - Dạng lưới có nút cỡ biểu tượng (cạnh nút sắp xếp) mở menu như Windows: Biểu tượng lớn / trung bình / nhỏ. Mặc định trung bình (= cỡ cũ). Nhớ lựa chọn (localStorage `ketkin.tilesize.v1`).
 - Ô tối thiểu — điện thoại: nhỏ 3.6rem, vừa 4.6rem, lớn 6.25rem; màn ≥640px: 4.75 / 6.25 / 9rem. Chữ tên đổi theo (0.66 / 0.72 / 0.82rem).
