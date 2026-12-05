@@ -1,7 +1,7 @@
 # Két Kín - trang thái ban chay
 
 ## v53 (2026-12-05) — màn két bố cục như bản mô phỏng
-- Đầu két: logo · KetKin · nhãn "Mã hóa đầu-cuối", nút khóa két vuông bo ở góc phải (thay nút "Khóa" ở thanh 4 nút).
+- Đầu két: nhãn "Mã hóa đầu-cuối", nút khóa két vuông bo ở góc phải (thay nút "Khóa" ở thanh 4 nút). Không lặp logo / chữ KetKin vì thanh trên cùng đã có.
 - Dòng đếm: "N thư mục · N mục · tự khóa sau 5 phút" — chữ tự khóa bấm được, đổi 2 → 5 → 10 phút → tắt như nút "Tự khóa" cũ. Đồng bộ + cài đặt vẫn ở cuối dòng này.
 - Ô tìm cả bề ngang. Hàng dưới: Danh sách | Lưới · sắp xếp · Chọn (xanh dương khi bật).
 - Thanh 4 nút (Chọn / Xuất / Xóa / Khóa) bỏ: Xuất và Xóa chuyển vào thanh chọn (bấm Chọn → tick → Xuất / Xóa), vẫn hỏi mật khẩu mở két như cũ.

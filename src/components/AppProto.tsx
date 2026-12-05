@@ -3700,16 +3700,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* breadcrumb + thanh thao tác: cố định ở đầu khi cuộn, không bị đẩy lên.
                         -top-4 bù đúng lề trong py-4 của khung cuộn: top-0 làm thanh này trượt xuống
                         16px và che mép trên của mục đầu danh sách */}
-                    {/* đầu két như bản mô phỏng: logo · KetKin · nhãn mã hóa — bên phải nút khóa két */}
+                    {/* đầu két: nhãn mã hóa — bên phải nút khóa két (logo đã có ở thanh trên cùng) */}
                     <div className="hide-typing mb-4 flex items-center gap-2.5">
-                      <img
-                        src="/brand/logo-transparent-512.png"
-                        alt=""
-                        width={34}
-                        height={34}
-                        className="h-[34px] w-[34px] shrink-0"
-                      />
-                      <span className="font-title text-[1.15rem] font-semibold tracking-tight text-text-light">KetKin</span>
                       <span className="kk-e2e-pill">{t('Mã hóa đầu-cuối', 'End-to-end encrypted')}</span>
                       <div className="flex-1" />
                       <button
