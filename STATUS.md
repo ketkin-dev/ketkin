@@ -1,5 +1,21 @@
 # Két Kín - trang thái ban chay
 
+## v32 (2026-12-05) — bỏ giới hạn 3 dòng, bỏ copy 12 từ, màn Cài đặt
+- Danh sách hiện hết thư mục và mục, không còn nút "+N mục" và không cuộn lồng bên
+  trong. Giới hạn 3 dòng cũ để giữ nút "Tải file lên" ở gần; nay thanh nút dưới đã dính
+  nên không cần. Bỏ luôn CSS `.vault-more`, `.vault-list-scroll` và state liên quan.
+- Màn 12 từ: bỏ nút "Copy 12 từ". Clipboard có thể bị app khác, trình quản lý clipboard
+  hoặc đồng bộ clipboard giữa các máy lưu lại; 12 từ chỉ nên chép tay ra giấy.
+- Màn Cài đặt mới (nút bánh răng cạnh "Tự khóa" trên màn két):
+  - Tự khóa: chọn 2 / 5 / 10 phút / Tắt;
+  - Vùng nguy hiểm: "Xóa tài khoản" (chuyển khỏi màn két chính, vẫn hỏi mật khẩu).
+  - Esc hoặc "Về két" để quay lại; tự khóa vẫn chạy khi đang ở màn này.
+- eslint: còn 8 lỗi `set-state-in-effect` có sẵn (bớt 1 vì bỏ đoạn đo chiều cao danh sách).
+- Kiểm thử ở 375px, sáng/tối: tạo két mới (không còn nút copy), 3 thư mục + 2 ghi chú
+  hiện đủ, mở Cài đặt, đổi tự khóa → nhãn "Tự khóa 10′" cập nhật, hộp xác nhận xóa
+  hiện đúng (đã bấm Hủy); không tràn ngang, không lỗi console.
+- Root mới: `a4b47871…4d19` (92 file), `verify-release --dir dist` khớp hoàn toàn.
+
 ## v31 (2026-12-05) — hoàn thiện giao diện (rà soát màn hình điện thoại 375px, sáng/tối)
 - Sửa tràn ngang: tên dài (thư mục/file) làm cả app rộng 549px trên màn 375px →
   lưới ngoài dùng `grid-cols-1` (= `minmax(0,1fr)`), khung điện thoại `min-w-0`.

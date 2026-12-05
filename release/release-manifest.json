@@ -3,7 +3,7 @@
   "app": "ketkin",
   "version": "0.0.0",
   "commit": null,
-  "root": "0da1c17f1fa11f99d2bc20970dbf20649d0c5ad0fd4e92d526065ba943ba76d2",
+  "root": "a4b4787145f9e6be8b5461e07676f62d326f5ed17fad1a2c72da36e854a84d19",
   "builtWith": {
     "node": "26.14.0",
     "vite": "8.0.13"
@@ -130,14 +130,14 @@
       "bytes": 12176
     },
     {
-      "path": "assets/index-AY37COi8.js",
-      "sha256": "3f592734b6a4adca434d0c2f34fe58d5ab47efa2916c451df5de91434208b2ed",
-      "bytes": 546647
+      "path": "assets/index-C6Rs7EdQ.js",
+      "sha256": "9a0ba35a81b69307304088a6fe8c6e47ec8122b24bf35398ac4cab5f6b15e670",
+      "bytes": 547654
     },
     {
-      "path": "assets/index-DWtkIFES.css",
-      "sha256": "090c59b14a44507c8a24b9422eb4223046c26ed9e920fcf303b85a995b774cc8",
-      "bytes": 54297
+      "path": "assets/index-YeFTaP7n.css",
+      "sha256": "0b686d0944d455bc6b2c4ef687266065a85f3c24d1660a71544e90ec05838135",
+      "bytes": 53476
     },
     {
       "path": "assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2",
@@ -461,7 +461,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "36e7ba12a7e2144f92077856f918336713da23c2e1330930ee296de1ec37195f",
+      "sha256": "0ba3e7901bf28ffa7a636420a5d8b45f59569dc569595d227e9bdf8b02f43b9b",
       "bytes": 1375
     },
     {

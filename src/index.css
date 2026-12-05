@@ -363,53 +363,6 @@ h1, h2, h3, h4 {
     transform: none;
   }
 
-  /* nút xổ ra / thu gọn: chỉ còn mũi tên */
-  .vault-more {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.3rem;
-    width: fit-content;
-    min-width: 2rem;
-    height: 1.6rem;
-    padding: 0 0.6rem;
-    font-size: 0.68rem;
-    margin: 0.35rem auto 0;
-    border-radius: 999px;
-    border: 1px solid var(--c-line-soft);
-    background: var(--c-chip-faint);
-    color: var(--c-text-dark);
-    cursor: pointer;
-    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-  }
-  .vault-more:hover {
-    background: var(--c-chip);
-    border-color: var(--c-line);
-    color: var(--c-text-light);
-  }
-  .vault-more:active {
-    transform: scale(0.95);
-  }
-
-  /* xổ ra quá 10 dòng thì cuộn bên trong danh sách */
-  .vault-list-scroll {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-right: 3px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--c-line-strong) transparent;
-  }
-  .vault-list-scroll::-webkit-scrollbar {
-    width: 6px;
-  }
-  .vault-list-scroll::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  .vault-list-scroll::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: var(--c-line-strong);
-  }
-
   /* nút nhỏ trên đầu danh sách: tự khóa · sắp xếp */
   .vault-chip {
     display: inline-flex;

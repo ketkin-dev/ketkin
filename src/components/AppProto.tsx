@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,7 +9,6 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpDown,
-  ChevronDown,
   ChevronLeft,
   Check,
   ChevronRight,
@@ -39,6 +37,7 @@ import {
   Plus,
   Search,
   Server,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Timer,
@@ -51,7 +50,7 @@ import * as V from '../lib/vaultStore';
 import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import * as D from '../lib/draftStore';
 
-type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail';
+type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
 
 interface Decoded extends V.VaultItem {
   titleText: string;
@@ -585,9 +584,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [folderName, setFolderName] = useState('');
   // gọn danh sách: chỉ hiện 3 dòng, mũi tên xổ ra phần còn lại (xổ ra tối đa 10 dòng, hơn thì cuộn)
-  const [showAllFolders, setShowAllFolders] = useState(false);
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const [listMaxH, setListMaxH] = useState<number | null>(null);
   // chuyển thư mục: chọn 1 thư mục khác làm cha (hoặc về gốc két)
   const [moveSrc, setMoveSrc] = useState<FolderNode | null>(null);
   const [moveDest, setMoveDest] = useState<string>('root');
@@ -838,7 +834,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   useEffect(() => {
     // mọi lúc khóa két đang nằm trong RAM: trong két, xem chi tiết, chờ đặt mật khẩu máy mới,
     // hoặc đang hỏi có mở bản két cũ hơn không
-    const unlocked = screen === 'vault' || screen === 'detail' || screen === 'deviceTrust' || !!rollback;
+    const unlocked =
+      screen === 'vault' || screen === 'detail' || screen === 'settings' || screen === 'deviceTrust' || !!rollback;
     if (!unlocked || !autoLockMin) return;
     lastActRef.current = Date.now();
     const bump = () => {
@@ -1042,6 +1039,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       if (screen === 'detail') {
         setActive(null);
         setScreen('vault');
+      } else if (screen === 'settings') {
+        setScreen('vault');
       } else if (expandedId) {
         setExpandedId(null);
       }
@@ -1145,7 +1144,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setNoteTitle('');
     setNoteOpen(false);
     setLeaveAsk(null);
-    setShowAllFolders(false);
   }, [currentFolder]);
 
   const currentItems = useMemo(
@@ -1229,39 +1227,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       return (a.createdAt - b.createdAt) * dir;
     });
   }, [currentItems, q, sortMode, hitItems]);
-
-  // Danh sách gọn: mặc định chỉ hiện 3 dòng (thư mục + file tính chung),
-  // còn lại xổ ra bằng mũi tên — để nút "Tải file lên" không bị đẩy xuống quá xa.
-  // Đang tìm hoặc đang sắp xếp thì xổ hết, khỏi phải bấm thêm.
-  const ROW_LIMIT = 3;
-  const listExpanded = showAllFolders || !!q || sortMode !== 'default';
-  const shownFolders = listExpanded ? visibleFolders : visibleFolders.slice(0, ROW_LIMIT);
-  const itemSlots = listExpanded
-    ? visibleItems.length
-    : Math.max(0, ROW_LIMIT - shownFolders.length);
-  const shownItems = visibleItems.slice(0, itemSlots);
-  const hiddenRows =
-    visibleFolders.length + visibleItems.length - shownFolders.length - shownItems.length;
-
-  // Xổ ra: hiện tối đa 10 dòng, nhiều hơn thì danh sách tự cuộn bên trong.
-  // Đo chiều cao thật của 10 dòng đầu để chặn chính xác, khỏi lệ thuộc vào một con số cứng.
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    if (!listExpanded) {
-      el.scrollTop = 0;
-      setListMaxH(null);
-      return;
-    }
-    const kids = Array.from(el.children) as HTMLElement[];
-    if (kids.length <= 10) {
-      setListMaxH(null);
-      return;
-    }
-    let h = 0;
-    for (let i = 0; i < 10; i += 1) h += kids[i].offsetHeight + (i ? 6 : 0);
-    setListMaxH(h);
-  }, [listExpanded, shownFolders.length, shownItems.length, expandedId]);
 
   function countIn(folderId: string): number {
     let n = 0;
@@ -1482,7 +1447,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setAutoLockedAt(null);
     await V.purgeExpired();
     await V.upgradeToAad();
-    setShowAllFolders(false);
 
     // Mở bằng seed trên máy chưa từng đặt mật khẩu -> hỏi đặt mật khẩu cho máy
     // này trước khi vào két (không bắt buộc, có thể bỏ qua).
@@ -1633,7 +1597,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setRenamingFolder(null);
     setQuery('');
     setSortMode('default');
-    setShowAllFolders(false);
     setSelectMode(false);
     setPicked([]);
     setDecoded([]);
@@ -2183,7 +2146,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     const i = SORT_CYCLE.indexOf(sortMode);
     const next = SORT_CYCLE[(i + 1) % SORT_CYCLE.length];
     setSortMode(next);
-    setShowAllFolders(false);
     setToast(t(`Sắp xếp: ${SORT_LABEL.vi[next]}`, `Sort: ${SORT_LABEL.en[next]}`));
   }
 
@@ -2266,7 +2228,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setSortMode('default');
     setSelectMode(false);
     setPicked([]);
-    setShowAllFolders(false);
     setActive(null);
     setScreen('welcome');
     setToast(t('Đã xóa tài khoản và toàn bộ dữ liệu trên máy này.', 'Account and all data on this device have been deleted.'));
@@ -2447,10 +2408,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   /* ---------------------------------- view ---------------------------------- */
   // 2 màn "làm việc" (duyệt két / xem chi tiết) cần vùng rộng trên desktop — các màn
   // đăng nhập/tạo két thì giữ khung hẹp kiểu điện thoại cho gọn.
-  const isWorkScreen = screen === 'vault' || screen === 'detail';
+  const isWorkScreen = screen === 'vault' || screen === 'detail' || screen === 'settings';
 
   const headerTitle =
-    screen === 'vault' ? folderPath[folderPath.length - 1].name : 'KetKin';
+    screen === 'vault'
+      ? folderPath[folderPath.length - 1].name
+      : screen === 'settings'
+        ? t('Cài đặt', 'Settings')
+        : 'KetKin';
 
   const backAction =
     screen === 'vault'
@@ -2607,7 +2572,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         'Write these on paper and store them elsewhere. Even without Telegram, these 12 words still unlock the vault.'
                       )}
                     </p>
-                    <div className="mb-2 grid grid-cols-3 gap-1 rounded-xl border border-line bg-well p-2">
+                    <div className="mb-2.5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-well p-2">
                       {seed.split(' ').map((w, i) => (
                         <div
                           key={`${w}-${i}`}
@@ -2618,14 +2583,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </div>
                       ))}
                     </div>
-                    <button
-                      className={`${btnGhost} mb-2.5 !py-2`}
-                      onClick={() => {
-                        void copySecret(seed, t('Đã copy 12 từ.', 'Copied the 12 words.'));
-                      }}
-                    >
-                      <Copy size={14} /> {t('Copy 12 từ', 'Copy the 12 words')}
-                    </button>
+                    {/* Cố ý không có nút copy: clipboard có thể bị app khác, trình quản lý clipboard
+                        hay đồng bộ clipboard giữa các máy lưu lại — 12 từ chỉ nên chép tay ra giấy. */}
 
                     <div className="mb-2.5 rounded-xl border border-danger/25 bg-danger/[0.06] p-2.5">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.72rem] font-medium text-danger">
@@ -2968,6 +2927,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 `${subFolders.length} folders · ${currentItems.length} items here`
                               )}
                         </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           onClick={cycleAutoLock}
                           className="vault-chip shrink-0"
@@ -2975,6 +2935,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         >
                           <Timer size={11} /> {t('Tự khóa', 'Auto-lock')} {autoLockMin ? `${autoLockMin}′` : t('tắt', 'off')}
                         </button>
+                        <button
+                          onClick={() => guardLeave(() => setScreen('settings'))}
+                          className="vault-chip shrink-0"
+                          title={t('Cài đặt', 'Settings')}
+                          aria-label={t('Cài đặt', 'Settings')}
+                        >
+                          <Settings size={12} />
+                        </button>
+                        </div>
                       </div>
 
                       <div className="mb-2 flex items-center gap-1.5">
@@ -3162,13 +3131,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     )}
 
                     {viewMode === 'list' && (
-                    <div
-                      ref={listRef}
-                      className={`mt-2 space-y-1.5 ${listMaxH ? 'vault-list-scroll' : ''}`}
-                      style={listMaxH ? { maxHeight: listMaxH } : undefined}
-                    >
+                    <div className="mt-2 space-y-1.5">
                       {/* folders first */}
-                      {shownFolders.map((f) => (
+                      {visibleFolders.map((f) => (
                         <div
                           key={f.id}
                           data-row="folder"
@@ -3279,7 +3244,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       ))}
 
                       {/* items */}
-                      {shownItems.map((d) => {
+                      {visibleItems.map((d) => {
                         const b = parseBody(d.type, d.bodyText);
                         const fm = parseFileMeta(d.type, d.bodyText);
                         const open = expandedId === d.id;
@@ -3697,31 +3662,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </div>
                     )}
 
-                    {viewMode === 'list' && (hiddenRows > 0 || showAllFolders) && (
-                      <button
-                        onClick={() => setShowAllFolders((v) => !v)}
-                        className="vault-more"
-                        title={
-                          showAllFolders
-                            ? t('Thu gọn danh sách', 'Collapse the list')
-                            : t(`Xổ ra ${hiddenRows} mục còn lại`, `Show ${hiddenRows} more items`)
-                        }
-                        aria-label={
-                          showAllFolders
-                            ? t('Thu gọn danh sách', 'Collapse the list')
-                            : t(`Xổ ra ${hiddenRows} mục còn lại`, `Show ${hiddenRows} more items`)
-                        }
-                      >
-                        {!showAllFolders && <span>{t(`+${hiddenRows} mục`, `+${hiddenRows} more`)}</span>}
-                        <ChevronDown
-                          size={15}
-                          className={`transition-transform duration-200 ${
-                            showAllFolders ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                    )}
-
                     {/* new folder inline */}
                     {showNewFolder && (
                       <div className="mt-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-3">
@@ -4015,8 +3955,53 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     </div>
                     )}
 
-                    {/* xóa tài khoản: xóa sạch két + mọi dữ liệu trên máy này */}
-                    <div className="mt-6 border-t border-line pt-3">
+                  </div>
+                )}
+
+                {/* cài đặt: tự khóa + vùng nguy hiểm. "Xóa tài khoản" để ở đây cho xa màn két
+                    chính — một lần bấm nhầm là mất sạch dữ liệu trên máy. */}
+                {screen === 'settings' && (
+                  <div>
+                    <section className="mb-5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                        <Timer size={14} /> {t('Tự khóa két', 'Auto-lock')}
+                      </div>
+                      <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                        {t(
+                          'Không thao tác quá thời gian này thì két tự khóa: khóa két bị xóa khỏi bộ nhớ, phải nhập lại mật khẩu.',
+                          'After this long without activity the vault locks itself: the vault key is wiped from memory and the password is needed again.'
+                        )}
+                      </p>
+                      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={t('Tự khóa két', 'Auto-lock')}>
+                        {AUTO_LOCK_STEPS.map((m) => {
+                          const on = autoLockMin === m;
+                          return (
+                            <button
+                              key={m}
+                              role="radio"
+                              aria-checked={on}
+                              onClick={() => setAutoLockMin(m)}
+                              className={`flex items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[0.76rem] transition ${
+                                on
+                                  ? 'border-primary-main font-semibold text-primary-light shadow-[inset_0_0_0_1px_var(--c-primary-main)]'
+                                  : 'border-line bg-chip-faint font-medium text-text-dark hover:text-text-light'
+                              }`}
+                            >
+                              {on && <Check size={12} />}
+                              {m ? t(`${m} phút`, `${m} min`) : t('Tắt', 'Off')}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    <section className="rounded-xl border border-danger/25 bg-danger/[0.04] p-3">
+                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-danger">
+                        <ShieldAlert size={14} /> {t('Vùng nguy hiểm', 'Danger zone')}
+                      </div>
+                      <p className="mb-2.5 text-[0.68rem] leading-snug text-text-dark">
+                        {t('Xóa két, thư mục, file, ghi chú và nháp trên máy này. Không khôi phục được.', 'Deletes the vault, folders, files, notes and drafts on this device. Cannot be undone.')}
+                      </p>
                       <button
                         onClick={askWipe}
                         className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-danger/25 bg-danger/[0.05] px-3 py-2.5 text-[0.78rem] font-semibold text-danger transition hover:bg-danger/[0.12]"
@@ -4024,10 +4009,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       >
                         <Trash2 size={14} /> {t('Xóa tài khoản', 'Delete account')}
                       </button>
-                      <p className="mt-1.5 text-center text-[0.64rem] leading-relaxed text-text-dark/70">
-                        {t('Xóa két, thư mục, file, ghi chú và nháp trên máy này. Không khôi phục được.', 'Deletes the vault, folders, files, notes and drafts on this device. Cannot be undone.')}
-                      </p>
-                    </div>
+                    </section>
+
+                    <button className={`${btnGhost} mt-4`} onClick={() => setScreen('vault')}>
+                      {t('Về két', 'Back to vault')}
+                    </button>
                   </div>
                 )}
 
