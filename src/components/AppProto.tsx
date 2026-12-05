@@ -3937,58 +3937,101 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* dạng lưới: icon nhỏ + tên dưới, gọn như Windows Explorer — không khung/nền để đỡ chiếm chỗ */}
                     {viewMode === 'grid' && (
                       <div className="mt-2 grid grid-cols-4 gap-x-1 gap-y-2.5 sm:grid-cols-5 md:grid-cols-6">
-                        {visibleFolders.map((f) => (
-                          <button
-                            key={f.id}
-                            onClick={() => {
-                              guardLeave(() => {
-                                setCurrentFolder(f.id);
-                                setQuery('');
-                                setError('');
-                              });
-                            }}
-                            className="flex flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
-                            title={whenTip(f.name, f.createdAt, f.updatedAt)}
-                          >
-                            <div className="grid h-9 w-9 shrink-0 place-items-center">
-                              <Folder size={26} className="text-accent-main" />
+                        {visibleFolders.map((f) => {
+                          // chế độ chọn: bấm vào ô là chọn / bỏ chọn cả thư mục (như ô tích ở dạng danh sách)
+                          const ids = selectMode ? idsOfFolder(f.id) : [];
+                          const inner = ids.length - 1;
+                          const all = selectMode && ids.every((id) => picked.includes(id));
+                          const some = selectMode && !all && ids.some((id) => picked.includes(id));
+                          return (
+                            <div key={f.id} className={`grid-tile ${all || some ? 'is-picked' : ''}`}>
+                              <button
+                                onClick={() => {
+                                  if (selectMode) {
+                                    pickItems(ids);
+                                    return;
+                                  }
+                                  guardLeave(() => {
+                                    setCurrentFolder(f.id);
+                                    setQuery('');
+                                    setError('');
+                                  });
+                                }}
+                                className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
+                                title={whenTip(f.name, f.createdAt, f.updatedAt)}
+                              >
+                                <div className="grid h-9 w-9 shrink-0 place-items-center">
+                                  <Folder size={26} className="text-accent-main" />
+                                </div>
+                                <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
+                                  {f.name}
+                                </div>
+                                {f.createdAt > 0 && (
+                                  <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(f.createdAt)}</div>
+                                )}
+                              </button>
+                              {selectMode && (
+                                <input
+                                  type="checkbox"
+                                  checked={all}
+                                  ref={(el) => {
+                                    if (el) el.indeterminate = some;
+                                  }}
+                                  onChange={() => pickItems(ids)}
+                                  className="pick-box grid-tile-box"
+                                  title={
+                                    inner
+                                      ? t(`Chọn cả thư mục này (${inner} mục bên trong)`, `Select this whole folder (${inner} items inside)`)
+                                      : t('Chọn thư mục này', 'Select this folder')
+                                  }
+                                />
+                              )}
                             </div>
-                            <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
-                              {f.name}
-                            </div>
-                            {f.createdAt > 0 && (
-                              <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(f.createdAt)}</div>
-                            )}
-                          </button>
-                        ))}
+                          );
+                        })}
                         {visibleItems.map((d) => {
                           const fm = parseFileMeta(d.type, d.bodyText);
+                          const isPicked = selectMode && picked.includes(d.id);
                           return (
-                            <button
-                              key={d.id}
-                              onClick={() => {
-                                setError('');
-                                setShowPass(false);
-                                setActive(d);
-                                setScreen('detail');
-                              }}
-                              className="flex flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
-                              title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
-                            >
-                              {d.type === 'file' && d.thumb ? (
-                                <Thumb item={d} mime={fm.mime} />
-                              ) : (
-                                <div className="grid h-9 w-9 shrink-0 place-items-center">
-                                  <ItemIcon type={d.type} mime={fm.mime} size={26} />
+                            <div key={d.id} className={`grid-tile ${isPicked ? 'is-picked' : ''}`}>
+                              <button
+                                onClick={() => {
+                                  if (selectMode) {
+                                    pickItems([d.id]);
+                                    return;
+                                  }
+                                  setError('');
+                                  setShowPass(false);
+                                  setActive(d);
+                                  setScreen('detail');
+                                }}
+                                className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
+                                title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
+                              >
+                                {d.type === 'file' && d.thumb ? (
+                                  <Thumb item={d} mime={fm.mime} />
+                                ) : (
+                                  <div className="grid h-9 w-9 shrink-0 place-items-center">
+                                    <ItemIcon type={d.type} mime={fm.mime} size={26} />
+                                  </div>
+                                )}
+                                <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
+                                  {d.titleText}
                                 </div>
+                                {d.createdAt > 0 && (
+                                  <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(d.createdAt)}</div>
+                                )}
+                              </button>
+                              {selectMode && (
+                                <input
+                                  type="checkbox"
+                                  checked={isPicked}
+                                  onChange={() => pickItems([d.id])}
+                                  className="pick-box grid-tile-box"
+                                  title={t('Chọn mục này', 'Select this item')}
+                                />
                               )}
-                              <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
-                                {d.titleText}
-                              </div>
-                              {d.createdAt > 0 && (
-                                <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(d.createdAt)}</div>
-                              )}
-                            </button>
+                            </div>
                           );
                         })}
                       </div>

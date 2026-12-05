@@ -1,5 +1,8 @@
 # Két Kín - trang thái ban chay
 
+## v49 (2026-12-05) — ô tích ở dạng lưới
+- Chế độ Chọn ở dạng lưới giờ có ô tích góc trên trái mỗi ô (như dạng danh sách); bấm vào ô là chọn / bỏ chọn, không mở mục. Thư mục: chọn cả thư mục và mọi thứ bên trong, chọn một phần thì ô tích hiện gạch ngang. Ô đã chọn tô xanh.
+
 ## v48c (2026-12-05) — rà soát an toàn trang web + API
 - So mã: ketkin.app khớp hoàn toàn bản công bố; GitHub Actions ("Kiểm tra ketkin.app", "Canh dịch
   vụ") xanh hết; không issue nào mở.
