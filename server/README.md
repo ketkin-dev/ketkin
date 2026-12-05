@@ -93,8 +93,11 @@ thử `/api/auth/register` bằng tay.
 | DELETE | `/api/vault` | Bearer + chữ ký mới | Xóa vault + backup + toàn bộ blob + chính tài khoản. Bắt buộc header `X-Ketkin-Proof: <nonce>.<sig>` (nonce xin với `purpose: delete`, ký bằng khóa của đúng tài khoản). Thiếu/sai → 401 `FRESH_PROOF_REQUIRED`. |
 | GET | `/api/blobs` | Bearer | Danh sách blob của tài khoản `{now, blobs:[{id,size,at}]}` — client dùng để biết cần tải lên gì và dọn blob không còn mục nào trỏ tới (chỉ blob cũ hơn 1 ngày). |
 | PUT | `/api/blobs/:blobId` | Bearer | Ghi ciphertext file (stream thẳng xuống đĩa). **Bất biến**: blobId đã tồn tại → 409 (sửa file = tạo blob mới). |
-| GET | `/api/blobs/:blobId` | Bearer | Stream ciphertext file về. |
+| GET | `/api/blobs/:blobId` | Bearer | Stream ciphertext file về. File đang **tạm khóa** (két vượt hạn mức gói) → 402 `LOCKED`. |
 | DELETE | `/api/blobs/:blobId` | Bearer | Xóa mềm: chuyển vào `.trash`, tự dọn sau `BLOB_TRASH_SECONDS` (mặc định 3 ngày). Trash vẫn tính vào quota. |
+| GET | `/api/account/storage` | Bearer | Gói đang dùng, hạn, hạn mức, đã dùng, file đang khóa, bảng giá (`products`), `payments` (đã mở bán chưa). |
+| POST | `/api/billing/invoice` | Bearer | Body `{product}` → `{link, slug}` hóa đơn Telegram Stars. Chưa bật bán → 404 `PAYMENTS_DISABLED`. |
+| POST | `/api/telegram/webhook` | bí mật webhook | Chỉ Telegram gọi: thanh toán, hoàn tiền, lệnh `/start` `/terms` `/paysupport`. |
 
 `Bearer` = token từ `/api/auth/login` hoặc `/register`, hết hạn sau `SESSION_TTL_SECONDS`
 (mặc định 24h) — app tự ký thử thách mới để lấy token khác, không hỏi lại người dùng.
@@ -103,6 +106,54 @@ Tài khoản đã xóa thì token cũ hết dùng được ngay, kể cả khi c
 Vì sao xóa két cần chữ ký mới: token Bearer sống 24h, lộ token (log, máy bị mượn) thì
 kẻ khác chỉ đọc được ciphertext — nhưng nếu chỉ cần token là xóa được thì mất sạch. Đòi
 chữ ký mới buộc thao tác xóa phải đến từ người đang giữ 12 từ (hoặc máy đã mở két).
+
+### Gói trả phí (Telegram Stars)
+
+Mặc định **tắt** (`PAYMENTS_ENABLED=0`): mọi tài khoản dùng hạn mức `MAX_VAULT_BYTES_PER_USER`,
+không có gì thay đổi. Bật thì:
+
+- **Gói**: miễn phí (`MAX_VAULT_BYTES_PER_USER`), Plus (`PLAN_PLUS_BYTES`), Pro (`PLAN_PRO_BYTES`).
+  Mỗi lần trả CỘNG thêm thời hạn cho đúng gói đó (tháng 30 ngày, năm 365 ngày) vào
+  `data/plans/<acct>.json`; có nhiều gói còn hạn thì dùng gói cao nhất.
+- **Thanh toán**: app gọi `/api/billing/invoice` → server tạo đơn (`data/orders/<payload>.json`, payload
+  32 hex ngẫu nhiên — KHÔNG phải mã tài khoản) và gọi `createInvoiceLink` (XTR, gói tháng có
+  `subscription_period` 30 ngày). Telegram gửi `pre_checkout_query` (server kiểm đơn, số Stars, loại
+  tiền) rồi `successful_payment` → cộng thời hạn. Nhận trùng không cộng hai lần (theo mã giao dịch).
+  Gói tháng tự gia hạn: mỗi kỳ Telegram gửi `successful_payment` mới cùng payload.
+- **Hết hạn — khóa, không xóa**: file xếp theo lúc tải lên, cộng dồn tới hạn mức gói đang có thì mở
+  được; phần sau đó (file > 256KB) bị khóa: `GET` trả 402 `LOCKED`, không tải thêm được (507
+  `QUOTA_EXCEEDED`). Gia hạn hoặc xóa bớt là mở lại. Server không bao giờ tự xóa.
+- **Quyền riêng tư**: tài khoản đã trả có `data/payments/<sha256(mã giao dịch)>.json` = mã giao dịch, **ID
+  Telegram người trả**, mã tài khoản, gói, số Stars, thời điểm — Telegram cần ID + mã giao dịch để
+  hoàn tiền. Tài khoản miễn phí không có gì mới. Xóa két: xóa gói + đơn, gỡ mã tài khoản khỏi bản ghi
+  giao dịch (giữ lại để hoàn tiền / khiếu nại), gọi Telegram hủy gói tháng đang tự gia hạn.
+- **Ổ đĩa**: còn dưới `MIN_FREE_DISK_BYTES` trống thì từ chối tải lên (507 `SERVER_FULL`) — bán gói
+  lớn hơn dung lượng thật của máy thì người dùng gặp lỗi này.
+
+Bật trên VPS (bằng root; bí mật tự sinh ngay trên server, không gửi đi đâu):
+
+```bash
+echo "TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> /etc/ketkin/server.env
+echo "PAYMENTS_ENABLED=1" >> /etc/ketkin/server.env
+systemctl restart ketkin-api
+cd /opt/ketkin/app/server && node scripts/telegram-webhook.mjs set    # webhook + lệnh /terms /paysupport
+node scripts/telegram-webhook.mjs info                                # kiểm tra: url, lỗi gần nhất
+```
+
+Bot đang dùng webhook thì **không** dùng được getUpdates (bot không có code nào khác đọc tin).
+Tắt bán: `PAYMENTS_ENABLED=0`, restart, `node scripts/telegram-webhook.mjs delete`.
+
+Xem giao dịch / hoàn tiền (chạy trong `/opt/ketkin/app/server`; không in ID người dùng hay mã tài khoản):
+
+```bash
+node scripts/payments.mjs list                 # 30 giao dịch gần nhất + tổng Stars chưa hoàn
+node scripts/payments.mjs refund <mã_giao_dịch>  # trả Stars về người trả + trừ thời hạn gói
+```
+
+Kiểm thử: `node scripts/test-billing.mjs` (48 bước, tự chạy Bot API giả + server thử, không đụng
+dữ liệu thật): bảng giá, hóa đơn, bí mật webhook, kiểm đơn, trả tiền, nhận trùng, gia hạn, gói thử,
+hết hạn → khóa đúng file, 402, xóa / gia hạn mở khóa, hoàn tiền, giao dịch lạ, lệnh bot, token không
+lọt log, xóa két (hủy gói tháng, gỡ liên kết, không tạo lại gói).
 
 ### Sao lưu & khôi phục
 
@@ -164,6 +215,14 @@ dừng lại (không sao lưu bản trống) và in đúng các lệnh khôi ph�
 | `VAULT_BACKUP_INTERVAL_SECONDS` | 3600 | khoảng cách tối thiểu giữa 2 bản backup |
 | `VAULT_BACKUP_KEEP` | 48 | số bản backup giữ lại mỗi tài khoản |
 | `BLOB_TRASH_SECONDS` | 259200 | thời gian blob đã xóa nằm trong trash |
+| `MAX_VAULT_BYTES_PER_USER` | 2GB | hạn mức mỗi tài khoản (khi bật bán: hạn mức gói miễn phí) |
+| `MIN_FREE_DISK_BYTES` | 2GB | ổ đĩa còn ít hơn → từ chối tải lên (507 `SERVER_FULL`) |
+| `PAYMENTS_ENABLED` | 0 | `1` = bật gói trả phí Telegram Stars (mục "Gói trả phí") |
+| `TELEGRAM_WEBHOOK_SECRET` | — | bí mật webhook, ≥ 32 ký tự, bắt buộc khi bật bán |
+| `PLAN_PLUS_BYTES` / `PLAN_PRO_BYTES` | 100GB / 500GB | hạn mức gói |
+| `PRICE_PLUS_MONTH` `PRICE_PLUS_YEAR` `PRICE_PRO_MONTH` `PRICE_PRO_YEAR` | 200 / 2000 / 700 / 7000 | giá (Stars), 0 = ẩn |
+| `PAY_TEST_PRODUCT` | 0 | `1` = gói thử ẩn 1 Star = Plus 1 ngày |
+| `SUPPORT_CONTACT` / `TERMS_URL` | — / docs/DIEU-KHOAN.md | ghi trong `/paysupport`, `/terms` |
 
 ### Header bảo mật ở chỗ host frontend
 
@@ -242,5 +301,9 @@ cd /opt/ketkin/app && git fetch origin && git reset --hard origin/main && cd ser
   nonce đang chờ mất (app chỉ việc xin nonce mới).
 - **Hạn mức dung lượng tính bằng quét thư mục** (`dirSize`) mỗi lần upload — chấp nhận
   được với vài trăm file/tài khoản, chậm dần nếu một tài khoản có hàng chục nghìn file.
+- **Két trả phí nối với ID Telegram**: để hoàn tiền được, `data/payments/` giữ ID Telegram người
+  trả cạnh mã tài khoản. Người cần ẩn danh với cả nhà vận hành: dùng gói miễn phí hoặc server riêng.
+- **Gói lớn nằm trên cùng ổ đĩa VPS**: bán Plus/Pro nhiều hơn dung lượng thật thì người dùng gặp
+  507 `SERVER_FULL`. Bán thử nhỏ thì được; bán rộng cần object storage (`docs/KE-HOACH-FILE-LON.md`).
 - **Không audit log / không giám sát bất thường** (vd 1 IP xin thử thách liên tục) — nên
   thêm logging có cấu trúc (không ghi khóa công khai cạnh IP) trước khi public rộng.

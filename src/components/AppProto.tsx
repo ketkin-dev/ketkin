@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AlertTriangle,
+  HardDrive,
   ArrowRight,
   ArrowUpDown,
   ChevronLeft,
@@ -56,6 +57,7 @@ import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
 import { tg } from '../lib/telegram';
+import StoragePlan from './StoragePlan';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
 
@@ -531,6 +533,14 @@ function InlineName({
 export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // t(vi, en): chuỗi hiển thị theo ngôn ngữ đang chọn — mặc định tiếng Việt
   const t = (vi: string, en: string) => (lang === 'en' ? en : vi);
+  /** Lỗi khi mở / giải mã 1 file → câu cho người dùng. */
+  const fileErrorText = (e: unknown) =>
+    Sync.isLockedError(e)
+      ? t(
+          'File này đang tạm khóa vì két vượt hạn mức của gói hiện tại. Dữ liệu vẫn còn nguyên — gia hạn hoặc xóa bớt file (Cài đặt → Dung lượng) là mở lại được.',
+          'This file is temporarily locked because the vault is over your current plan’s limit. Nothing is deleted — renew or delete some files (Settings → Storage) to unlock it.'
+        )
+      : t('Không giải mã được file này (dữ liệu có thể đã bị sửa).', 'Could not decrypt this file (the data may have been altered).');
   /** Tooltip khi rê chuột (như Windows): tên + giờ tạo đầy đủ (+ giờ cập nhật nếu có). */
   const whenTip = (name: string, created: number, updated?: number) =>
     [
@@ -993,8 +1003,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           revoked = URL.createObjectURL(blob);
           setFileUrl(revoked);
         }
-      } catch {
-        if (!cancelled) setError(t('Không giải mã được file này (dữ liệu có thể đã bị sửa).', 'Could not decrypt this file (the data may have been altered).'));
+      } catch (e) {
+        if (!cancelled) setError(fileErrorText(e));
       }
       if (!cancelled) setFileLoading('');
     })();
@@ -1043,8 +1053,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           revoked = URL.createObjectURL(blob);
           setPeekUrl(revoked);
         }
-      } catch {
-        /* mục hỏng thì im lặng, không làm vỡ danh sách */
+      } catch (e) {
+        // file tạm khóa (vượt hạn mức gói) thì nói rõ; mục hỏng thì im lặng, không làm vỡ danh sách
+        if (!cancelled && Sync.isLockedError(e)) {
+          setPeekKind('text');
+          setPeekText(
+            tr(
+              '🔒 File đang tạm khóa: két vượt hạn mức của gói hiện tại. Gia hạn hoặc xóa bớt file (Cài đặt → Dung lượng) để mở lại — dữ liệu vẫn còn nguyên.',
+              '🔒 File temporarily locked: the vault is over your plan’s limit. Renew or delete some files (Settings → Storage) to unlock it — nothing is deleted.'
+            )
+          );
+        }
       }
       if (!cancelled) setPeekLoading('');
     })();
@@ -4276,6 +4295,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </>
                       )}
                     </section>
+
+                    {sync.state !== 'off' && (
+                      <section className="mb-5">
+                        <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                          <HardDrive size={14} /> {t('Dung lượng', 'Storage')}
+                        </div>
+                        <StoragePlan t={t} lang={lang === 'en' ? 'en' : 'vi'} />
+                      </section>
+                    )}
 
                     <section className="mb-5">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">

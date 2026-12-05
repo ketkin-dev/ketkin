@@ -482,8 +482,13 @@ function failed(e: unknown): void {
       : {
           state: 'error',
           error:
-            http?.status === 507
-              ? tr('Server báo hết hạn mức lưu trữ.', 'The server says the storage quota is full.')
+            http?.code === 'SERVER_FULL'
+              ? tr('Server tạm hết chỗ cho file mới — sẽ thử lại sau.', 'The server is temporarily out of space for new files — will retry later.')
+              : http?.status === 507
+              ? tr(
+                  'Hết dung lượng của gói — xóa bớt file hoặc nâng cấp trong Cài đặt → Dung lượng.',
+                  'Your plan’s storage is full — delete some files or upgrade in Settings → Storage.'
+                )
               : http?.status === 429
                 ? tr('Server đang giới hạn tốc độ — sẽ thử lại.', 'The server is rate-limiting — will retry.')
                 : http?.code === 'REGISTRATION_LIMIT'
@@ -558,6 +563,55 @@ export async function restoreFromServer(seed: string): Promise<V.VaultRecord | n
   if (res.status === 404) return null;
   if (!res.ok) throw await httpError(res);
   return V.importRemoteVault(await res.json());
+}
+
+/* --------------------------- gói dung lượng --------------------------- */
+
+export type PlanId = 'free' | 'plus' | 'pro';
+
+export interface StorageProduct {
+  id: string;
+  plan: 'plus' | 'pro';
+  period: 'day' | 'month' | 'year';
+  stars: number;
+  bytes: number;
+}
+
+export interface StorageInfo {
+  plan: PlanId;
+  until: number | null;
+  plans: { plus?: number; pro?: number };
+  quota: number;
+  used: number;
+  lockedBytes: number;
+  lockedCount: number;
+  locked: string[];
+  freeQuota: number;
+  maxFileBytes: number;
+  payments: boolean;
+  products: StorageProduct[];
+}
+
+/** Gói + dung lượng của tài khoản. null = chưa nối server / chưa có tài khoản / server cũ chưa có gói. */
+export async function getStorage(): Promise<StorageInfo | null> {
+  if (!SYNC_ORIGIN) return null;
+  if ((await ensureSession(false)) === 'no-account') return null;
+  const res = await authed('/api/account/storage');
+  if (res.status === 404) return null;
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as StorageInfo;
+}
+
+/** Tạo hóa đơn Telegram Stars cho 1 sản phẩm; app mở bằng tg.openInvoice(slug). */
+export async function createInvoice(product: string): Promise<{ link: string; slug: string | null }> {
+  const res = await authed('/api/billing/invoice', { method: 'POST', json: { product } });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as { link: string; slug: string | null };
+}
+
+/** File đang tạm khóa vì két vượt hạn mức gói hiện tại (hết hạn chưa gia hạn). */
+export function isLockedError(e: unknown): boolean {
+  return e instanceof HttpError && e.code === 'LOCKED';
 }
 
 /**

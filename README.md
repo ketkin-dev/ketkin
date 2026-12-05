@@ -127,6 +127,10 @@ trên máy bạn.
 - Đăng nhập server: tài khoản là khóa công khai Ed25519 sinh từ 12 từ (`src/lib/identity.ts`),
   đăng nhập bằng cách ký thử thách. Server không lưu ID Telegram; Telegram chỉ dùng để chống
   tạo tài khoản rác. Khóa đăng nhập tách khỏi khóa mở két. Chi tiết: `server/README.md`.
+- **Gói trả phí** (Telegram Stars, mặc định tắt): két đã trả tiền thì server lưu ID Telegram người
+  trả cạnh mã tài khoản để hoàn tiền được — nội dung két vẫn không ai đọc được. Hết hạn chỉ tạm
+  khóa phần vượt hạn mức, không xóa. Điều khoản + hoàn tiền: `docs/DIEU-KHOAN.md`; kỹ thuật:
+  `server/README.md`, mục "Gói trả phí".
 - Đồng bộ server đã thử đầy đủ trên máy (2 "máy" = 2 origin trình duyệt, server cục bộ);
   API thật đã chạy ở `https://api.ketkin.app` nhưng **chưa thử trong Telegram thật** trên
   điện thoại. Đó là bước trước khi mở cho người dùng thật.
@@ -137,7 +141,8 @@ trên máy bạn.
 ## Kiểm thử
 
 - Server: `server/scripts/test-auth.mjs` — đăng nhập, đồng bộ, xóa tài khoản, giới hạn, chống
-  rollback (cách chạy: `server/README.md`, mục Kiểm thử).
+  rollback (cách chạy: `server/README.md`, mục Kiểm thử). `server/scripts/test-billing.mjs` — gói,
+  thanh toán Stars, khóa phần vượt hạn mức, hoàn tiền (tự chạy Bot API giả, không cần gì thêm).
 - Bản phát hành: `npm run build` rồi `node scripts/verify-release.mjs --dir dist` (build lại phải
   ra đúng `release/`); GitHub Action `verify-live.yml` làm việc này và so cả https://ketkin.app.
 - Giao diện: chưa có bộ kiểm thử tự động. Bộ script puppeteer cũ (viết cho giao diện v8–v12,

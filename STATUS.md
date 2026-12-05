@@ -1,5 +1,28 @@
 # Két Kín - trang thái ban chay
 
+## v45 (2026-12-05) — gói dung lượng + bán thử bằng Telegram Stars (mặc định TẮT)
+- Server (`server/src/plans.js`, `routes/billing.js`, `routes/telegram.js`, `telegramBot.js`): gói
+  miễn phí / Plus 100GB / Pro 500GB; giá Plus 200⭐/tháng, 2.000⭐/năm; Pro 700⭐/tháng, 7.000⭐/năm.
+  Gói tháng là đăng ký Stars tự gia hạn 30 ngày, gói năm trả một lần; mỗi lần trả cộng dồn thời hạn.
+  Webhook Telegram có bí mật; kiểm đơn trước khi trừ Stars; nhận trùng không cộng hai lần; hoàn tiền trừ
+  lại đúng thời hạn; lệnh bot /start /terms /paysupport; gói thử ẩn 1⭐ = Plus 1 ngày (`PAY_TEST_PRODUCT`).
+- Hết hạn: KHÔNG xóa. File xếp theo lúc tải lên, phần vượt hạn mức (file > 256KB) bị khóa — GET 402
+  `LOCKED`, không tải thêm được; gia hạn / xóa bớt là mở lại. Ổ đĩa còn dưới `MIN_FREE_DISK_BYTES` →
+  507 `SERVER_FULL`.
+- Quyền riêng tư: chỉ két ĐÃ TRẢ mới có bản ghi nối két ↔ ID Telegram người trả (cần để hoàn tiền);
+  payload hóa đơn ngẫu nhiên, không phải mã két. Xóa két: xóa gói + đơn, gỡ mã két khỏi bản ghi giao
+  dịch, gọi Telegram hủy gói tháng đang tự gia hạn.
+- App: Cài đặt → Dung lượng (gói, hạn, thanh dùng / hạn mức, cảnh báo file bị khóa, nút mua mở hóa đơn
+  ngay trong Telegram qua `web_app_open_invoice`); mở file bị khóa báo rõ lý do thay vì "giải mã lỗi".
+- Tài liệu: `docs/DIEU-KHOAN.md` (điều khoản, hoàn tiền 14 ngày, quyền riêng tư — bản nháp, vi + en,
+  chưa qua luật sư), `docs/KE-HOACH-THUONG-MAI.md`, `docs/KE-HOACH-FILE-LON.md` (object storage, chưa làm);
+  `server/README.md` mục "Gói trả phí"; `.env.example`; README, SECURITY.
+- Công cụ: `server/scripts/telegram-webhook.mjs` (set / info / delete), `payments.mjs` (list / refund).
+- Thử: `server/scripts/test-billing.mjs` 48/48 (Bot API giả); `test-auth.mjs` vẫn đúng hết khi tắt bán;
+  bản dev với Telegram giả lập: mua gói thử → hóa đơn mở trong Telegram → trả → app hiện "Plus · tới …",
+  100GB. Chưa thử: trả Stars thật, điện thoại thật, giao diện file bị khóa.
+- Root: `b3dd222ea44b21edf8e2caed35e220a6f90226fc61e61c8be9f13883571d8e93`
+
 ## v44 (2026-12-05) — bàn phím mở thì nhường chỗ cho ô gõ
 - Phản hồi khi thử trên điện thoại thật (Telegram Android): gõ ghi chú thì bàn phím chiếm nửa màn,
   phần còn lại bị thanh KETKIN, thanh công cụ két, "Xem góc nhìn server" và link mã nguồn chiếm

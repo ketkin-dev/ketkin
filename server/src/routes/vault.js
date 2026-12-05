@@ -3,6 +3,9 @@ import { requireAuth, requireFreshProof } from '../session.js';
 import { deleteAccount } from '../identity.js';
 import { getVault, putVault, deleteVault, withAccountLock, revOf } from '../store.js';
 import { deleteAllBlobsFor } from '../blobStore.js';
+import { deletePlanData } from '../plans.js';
+import { callBot } from '../telegramBot.js';
+import { config } from '../config.js';
 import { rateLimit } from '../rateLimit.js';
 
 const router = express.Router();
@@ -64,11 +67,21 @@ router.put('/', rateLimit({ windowMs: 60_000, max: 30 }), express.json({ limit: 
  */
 router.delete('/', rateLimit({ windowMs: 60_000, max: 10 }), requireFreshProof, async (req, res, next) => {
   try {
+    let subs = [];
     await withAccountLock(req.auth.acct, async () => {
       await deleteVault(req.auth.acct);
       await deleteAllBlobsFor(req.auth.acct);
+      subs = await deletePlanData(req.auth.acct);
       await deleteAccount(req.auth.acct);
     });
+    // gói tháng còn tự gia hạn: hủy luôn để Telegram không trừ Stars cho két đã xóa
+    if (config.billing.enabled) {
+      for (const { user, charge } of subs) {
+        await callBot('editUserStarSubscription', { user_id: user, telegram_payment_charge_id: charge, is_canceled: true }).catch((e) =>
+          console.warn('[thanh toán] chưa hủy được gói tự gia hạn của két vừa xóa:', e?.message ?? e)
+        );
+      }
+    }
     res.json({ ok: true });
   } catch (e) {
     next(e);

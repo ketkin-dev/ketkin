@@ -134,6 +134,14 @@ export function telegramColorScheme(): 'light' | 'dark' | null {
   }
 }
 
+function safeJson(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+}
+
 const HEX = /^#[0-9a-f]{6}$/i;
 let backVisible: boolean | null = null;
 let closingConfirm: boolean | null = null;
@@ -163,6 +171,27 @@ export const tg = {
 
   onBackButton(h: () => void): () => void {
     return on('back_button_pressed', h);
+  },
+
+  /** Mở được hóa đơn Telegram Stars ngay trong app (Telegram ≥ 6.1). */
+  canOpenInvoice(): boolean {
+    return inTelegram && versionAtLeast('6.1');
+  },
+
+  /**
+   * Mở hóa đơn Stars (slug lấy từ link https://t.me/$slug). Xong khi Telegram báo đóng
+   * hóa đơn: 'paid' | 'cancelled' | 'failed' | 'pending'.
+   */
+  openInvoice(slug: string): Promise<string> {
+    return new Promise((resolve) => {
+      const off = on('invoice_closed', (data) => {
+        const d = (typeof data === 'string' ? safeJson(data) : data) as { slug?: unknown; status?: unknown } | null;
+        if (d?.slug !== slug) return;
+        off();
+        resolve(typeof d.status === 'string' ? d.status : 'failed');
+      });
+      post('web_app_open_invoice', { slug });
+    });
   },
 
   /** Hỏi lại trước khi đóng app (đang gõ dở / đang gửi). */

@@ -5,6 +5,17 @@ import { requireAuth } from '../session.js';
 import { isValidBlobId, blobPath, ensureUserDir, dirSize, deleteBlob, listBlobs } from '../blobStore.js';
 import { config } from '../config.js';
 import { rateLimit } from '../rateLimit.js';
+import { getPlanRecord, effectivePlan, planBytes, storageState } from '../plans.js';
+
+/** Ổ đĩa còn trống (byte); không đọc được thì coi như đủ. */
+async function freeDiskBytes() {
+  try {
+    const st = await fsp.statfs(config.dataDir);
+    return st.bavail * st.bsize;
+  } catch {
+    return Infinity;
+  }
+}
 
 const router = express.Router();
 router.use(requireAuth);
@@ -40,9 +51,14 @@ router.put('/:blobId', rateLimit({ windowMs: 60_000, max: 40 }), async (req, res
   if (declaredLen > config.maxBlobBytes) {
     return res.status(413).json({ error: 'file vuot gioi han 1 file' });
   }
+  // hạn mức theo gói đang có (miễn phí / Plus / Pro); tính cả thùng rác như trước
+  const quota = planBytes(effectivePlan(await getPlanRecord(acct).catch(() => ({}))).plan);
   const usedBefore = await dirSize(dir);
-  if (usedBefore + declaredLen > config.maxVaultBytesPerUser) {
-    return res.status(507).json({ error: 'vuot han muc luu tru' });
+  if (usedBefore + declaredLen > quota) {
+    return res.status(507).json({ error: 'vuot han muc luu tru', code: 'QUOTA_EXCEEDED' });
+  }
+  if ((await freeDiskBytes()) - declaredLen < config.minFreeDiskBytes) {
+    return res.status(507).json({ error: 'server tam het cho', code: 'SERVER_FULL' });
   }
 
   let total = 0;
@@ -91,9 +107,9 @@ router.put('/:blobId', rateLimit({ windowMs: 60_000, max: 40 }), async (req, res
     await fsp.unlink(tmp).catch(() => {});
     // kiểm lại hạn mức sau khi ghi thật (phòng Content-Length thiếu/sai)
     const usedAfter = await dirSize(dir);
-    if (usedAfter > config.maxVaultBytesPerUser) {
+    if (usedAfter > quota) {
       await fsp.unlink(dest).catch(() => {});
-      return finishOnce(507, { error: 'vuot han muc luu tru' });
+      return finishOnce(507, { error: 'vuot han muc luu tru', code: 'QUOTA_EXCEEDED' });
     }
     finishOnce(200, { ok: true, size: total });
   });
@@ -108,15 +124,25 @@ router.put('/:blobId', rateLimit({ windowMs: 60_000, max: 40 }), async (req, res
  */
 router.get('/', rateLimit({ windowMs: 60_000, max: 60 }), async (req, res, next) => {
   try {
-    res.json({ now: Date.now(), blobs: await listBlobs(req.auth.acct) });
+    const { locked } = await storageState(req.auth.acct);
+    const blobs = (await listBlobs(req.auth.acct)).map((b) => (locked.has(b.id) ? { ...b, locked: true } : b));
+    res.json({ now: Date.now(), blobs });
   } catch (e) {
     next(e);
   }
 });
 
-router.get('/:blobId', rateLimit({ windowMs: 60_000, max: 120 }), (req, res) => {
+router.get('/:blobId', rateLimit({ windowMs: 60_000, max: 120 }), async (req, res) => {
   const { blobId } = req.params;
   if (!isValidBlobId(blobId)) return res.status(400).json({ error: 'blob_id khong hop le' });
+  // vượt hạn mức gói đang có (hết hạn chưa gia hạn): file vẫn nằm nguyên, chỉ tạm khóa
+  try {
+    if ((await storageState(req.auth.acct)).locked.has(blobId)) {
+      return res.status(402).json({ error: 'file tam khoa: vuot han muc goi', code: 'LOCKED' });
+    }
+  } catch {
+    return res.status(500).json({ error: 'internal error' });
+  }
 
   const dest = blobPath(req.auth.acct, blobId);
   fs.stat(dest, (err, st) => {

@@ -4,7 +4,10 @@ import { config } from './config.js';
 import authRoutes from './routes/auth.js';
 import vaultRoutes from './routes/vault.js';
 import blobRoutes from './routes/blobs.js';
+import { accountRouter, billingRouter } from './routes/billing.js';
+import telegramRoutes from './routes/telegram.js';
 import { sweepTrash } from './blobStore.js';
+import { sweepOrders } from './plans.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -33,6 +36,10 @@ app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRoutes);
 app.use('/api/vault', vaultRoutes);
 app.use('/api/blobs', blobRoutes);
+app.use('/api/account', accountRouter);
+app.use('/api/billing', billingRouter);
+// Telegram gọi thẳng (không qua trình duyệt, không cần CORS); tự kiểm bí mật webhook
+app.use('/api/telegram', telegramRoutes);
 
 app.use((req, res) => res.status(404).json({ error: 'not found' }));
 
@@ -43,7 +50,10 @@ app.use((err, req, res, next) => {
 });
 
 // dọn thùng rác blob quá hạn: 1 lần lúc khởi động, sau đó mỗi giờ
-const sweep = () => sweepTrash().catch((e) => console.error('sweepTrash', e));
+const sweep = () => {
+  sweepTrash().catch((e) => console.error('sweepTrash', e));
+  sweepOrders().catch((e) => console.error('sweepOrders', e));
+};
 sweep();
 setInterval(sweep, 3600_000).unref();
 

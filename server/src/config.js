@@ -49,7 +49,37 @@ export const config = {
   blobTrashSeconds: Number(process.env.BLOB_TRASH_SECONDS || 3 * 86400),
 
   trustProxy: process.env.TRUST_PROXY === '1',
+
+  // Ổ đĩa còn trống ít hơn ngần này thì từ chối file mới (ghi chú / chỉ mục két vẫn lưu được):
+  // "trần chung" để một vài tài khoản không làm đầy ổ của mọi người.
+  minFreeDiskBytes: Number(process.env.MIN_FREE_DISK_BYTES || 2 * 1024 ** 3),
+
+  // Gói trả phí bằng Telegram Stars (docs/KE-HOACH-THUONG-MAI.md). Tắt mặc định: chưa bật thì
+  // không có hóa đơn, không nhận webhook, mọi tài khoản dùng hạn mức miễn phí ở trên.
+  billing: {
+    enabled: process.env.PAYMENTS_ENABLED === '1',
+    // chuỗi ngẫu nhiên (openssl rand -hex 32), đặt lúc setWebhook — Telegram gửi lại trong header
+    webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || '',
+    telegramApiBase: (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/+$/, ''),
+    plusBytes: Number(process.env.PLAN_PLUS_BYTES || 100 * 1024 ** 3),
+    proBytes: Number(process.env.PLAN_PRO_BYTES || 500 * 1024 ** 3),
+    // giá bằng Stars; 0 = không bán sản phẩm đó
+    prices: {
+      plusMonth: Number(process.env.PRICE_PLUS_MONTH ?? 200),
+      plusYear: Number(process.env.PRICE_PLUS_YEAR ?? 2000),
+      proMonth: Number(process.env.PRICE_PRO_MONTH ?? 700),
+      proYear: Number(process.env.PRICE_PRO_YEAR ?? 7000),
+    },
+    // gói thử 1 Star / 1 ngày Plus: để chủ dự án tự mua rồi hoàn tiền, kiểm tra cả luồng
+    testProduct: process.env.PAY_TEST_PRODUCT === '1',
+    supportContact: process.env.SUPPORT_CONTACT || '',
+    termsUrl: process.env.TERMS_URL || 'https://github.com/ketkin-dev/ketkin/blob/main/docs/DIEU-KHOAN.md',
+  },
 };
+
+if (config.billing.enabled && config.billing.webhookSecret.length < 32) {
+  throw new Error('PAYMENTS_ENABLED=1 cần TELEGRAM_WEBHOOK_SECRET ngẫu nhiên dài ít nhất 32 ký tự.');
+}
 
 if (config.sessionSecret.length < 16) {
   throw new Error('SESSION_SECRET quá ngắn — dùng chuỗi ngẫu nhiên dài ít nhất 32 ký tự.');

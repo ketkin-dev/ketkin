@@ -30,11 +30,15 @@ Bạn muốn thì tên bạn được ghi trong phần cảm ơn của bản s�
   ghi / xóa két hay file của người khác, vượt giới hạn tạo tài khoản, làm server lộ ID Telegram.
 - **Trang web**: XSS, vượt được Content-Security-Policy, cách nào khiến https://ketkin.app phát mã
   khác với mã nguồn mà công cụ kiểm tra mã băm (`scripts/verify-release.mjs`) không phát hiện.
+- **Thanh toán** (`server/src/plans.js`, `server/src/routes/billing.js`, `server/src/routes/telegram.js`):
+  lên gói mà không trả tiền, tải được file đang bị khóa, giả webhook Telegram, làm lộ ID Telegram
+  của người trả cho người khác.
 - **Hạ tầng của bản chính thức** (ketkin.app, api.ketkin.app): cấu hình sai làm lộ dữ liệu.
 
 Đã biết, đã ghi trong tài liệu (không cần báo lại, trừ khi bạn tìm được cách khai thác tệ hơn
 mô tả): danh sách metadata server còn thấy và các giới hạn trong `server/README.md` (mục "Giới
-hạn đã biết") và `RELEASE.md` (mục "Giới hạn").
+hạn đã biết" — trong đó: két trả phí được nối với ID Telegram người trả để hoàn tiền) và
+`RELEASE.md` (mục "Giới hạn").
 
 ## Xin đừng
 
@@ -60,10 +64,12 @@ disclosure date with you; you will be credited if you wish.
 
 **Most wanted:** breaking the client-side encryption (`src/lib/crypto.ts`, `src/lib/vaultStore.ts`);
 accessing, changing or deleting another account's vault or files, or leaking Telegram IDs
-(`server/`, `src/lib/sync.ts`); XSS or CSP bypasses; any way for https://ketkin.app to serve code
+(`server/`, `src/lib/sync.ts`); getting a paid plan without paying, downloading locked files or
+forging Telegram payment webhooks; XSS or CSP bypasses; any way for https://ketkin.app to serve code
 that differs from the source without `scripts/verify-release.mjs` noticing; misconfiguration of
 the official deployment that exposes data. Known limitations are documented in
-`server/README.md` and `RELEASE.md`.
+`server/README.md` and `RELEASE.md` (including: paid vaults are linked to the payer's Telegram ID
+so refunds are possible).
 
 **Please don't** test against other people's vaults or accounts (run your own server instead),
 run denial-of-service or mass sign-ups against api.ketkin.app, or social-engineer anyone.
