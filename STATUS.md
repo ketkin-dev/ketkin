@@ -1,5 +1,12 @@
 # Két Kín - trang thái ban chay
 
+## v48b (2026-12-05) — mô tả bot song ngữ
+- `server/scripts/telegram-webhook.mjs profile`: đặt mô tả ngắn + "Bot này làm được gì?" cho bot —
+  bản mặc định tiếng Anh, bản tiếng Việt (language_code vi). Dung lượng miễn phí lấy từ cấu hình.
+  Kiểm độ dài (120 / 512 ký tự) trước khi gửi. Chỉ cần BOT_TOKEN.
+- Thử với Bot API giả: 4 lệnh đặt + đọc lại bản tiếng Việt đúng. Chỉ đổi server, không đổi bản build.
+- Tên bot đổi thành "KetKin.App" (trong app Telegram); username vẫn @KetKinAppBot.
+
 ## v48 (2026-12-05) — "Quên máy này" ngay ở màn mở khóa
 - Màn mở khóa: máy đang có mật khẩu thì có thêm link "Quên máy này — lần sau mở bằng 12 từ" (hỏi xác
   nhận), không cần mở két trước. Không yếu hơn trước: màn này vốn đã có "Quên hết & tạo két mới".

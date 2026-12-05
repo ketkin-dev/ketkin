@@ -107,6 +107,20 @@ Vì sao xóa két cần chữ ký mới: token Bearer sống 24h, lộ token (lo
 kẻ khác chỉ đọc được ciphertext — nhưng nếu chỉ cần token là xóa được thì mất sạch. Đòi
 chữ ký mới buộc thao tác xóa phải đến từ người đang giữ 12 từ (hoặc máy đã mở két).
 
+### Mô tả bot (tiếng Anh + tiếng Việt)
+
+Dòng giới thiệu trên hồ sơ bot và đoạn "Bot này làm được gì?" (hiện khi mở chat lần đầu): bản tiếng
+Anh là mặc định, bản tiếng Việt cho người dùng Telegram tiếng Việt. Sửa chữ trong
+`scripts/telegram-webhook.mjs` (hàm `profileTexts`, dung lượng miễn phí lấy từ
+`MAX_VAULT_BYTES_PER_USER`), rồi chạy trên VPS — chỉ cần `BOT_TOKEN`, không đụng webhook:
+
+```bash
+cd /opt/ketkin/app/server && node scripts/telegram-webhook.mjs profile
+```
+
+Sửa mô tả trong app Telegram (Edit bot) hay @BotFather chỉ đổi bản mặc định; chạy lại lệnh này sẽ ghi
+đè cả hai bản.
+
 ### Gói trả phí (Telegram Stars)
 
 Mặc định **tắt** (`PAYMENTS_ENABLED=0`): mọi tài khoản dùng hạn mức `MAX_VAULT_BYTES_PER_USER`,
