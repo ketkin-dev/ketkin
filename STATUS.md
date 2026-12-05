@@ -1,5 +1,13 @@
 # Két Kín - trang thái ban chay
 
+## v48 (2026-12-05) — "Quên máy này" ngay ở màn mở khóa
+- Màn mở khóa: máy đang có mật khẩu thì có thêm link "Quên máy này — lần sau mở bằng 12 từ" (hỏi xác
+  nhận), không cần mở két trước. Không yếu hơn trước: màn này vốn đã có "Quên hết & tạo két mới".
+  Khóa két xong app kiểm lại máy còn mật khẩu không để hiện / ẩn link cho đúng.
+- Thử bản dev: link hiện → bấm → xác nhận → chuyển ô 12 từ, link ẩn; mở bằng 12 từ → đặt mật khẩu →
+  khóa → link hiện lại.
+- Root: `e34a954424eda84c6a77153ff3954451b5f095c662de72c1cbd2afc7769425d1`
+
 ## v47 (2026-12-05) — "Quên máy này"
 - Cài đặt → Quên máy này (chỉ hiện khi máy đã có mật khẩu, hỏi xác nhận): khóa két, xóa DeviceTrust
   của máy (lớp bọc khóa két bằng mật khẩu + lớp bọc khóa đăng nhập), bỏ luôn wrapPw kiểu cũ nếu còn

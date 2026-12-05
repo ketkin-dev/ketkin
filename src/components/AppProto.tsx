@@ -601,7 +601,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // máy chưa có (hoặc vừa quên) mật khẩu: màn mở khóa mở sẵn ô 12 từ
   useEffect(() => {
     const id = V.loadVault()?.vaultId;
-    if (id) V.hasDeviceTrust(id).then((has) => !has && setUnlockMode('seed'), () => {});
+    if (!id) return;
+    V.hasDeviceTrust(id).then(
+      (has) => {
+        setDeviceHasPw(has);
+        if (!has) setUnlockMode('seed');
+      },
+      () => {}
+    );
   }, []);
   const [cpMode, setCpMode] = useState<'pw' | 'seed'>('pw');
   const [cpCur, setCpCur] = useState('');
@@ -1725,6 +1732,31 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     }
   }
 
+  /** Màn mở khóa → Quên máy này: như trong Cài đặt nhưng két đang khóa sẵn. */
+  async function doForgetOnLock() {
+    const vaultId = meta?.vaultId;
+    if (!vaultId || busy) return;
+    if (
+      !confirm(
+        t(
+          'Bỏ mật khẩu đã lưu trên máy này? Két vẫn còn nguyên, nhưng từ giờ mở két ở đây phải gõ 12 từ.',
+          'Remove the password saved on this device? Your vault stays intact, but unlocking here will need the 12 words from now on.'
+        )
+      )
+    )
+      return;
+    try {
+      await V.forgetThisDevice(vaultId);
+      setDeviceHasPw(false);
+      setUnlockMode('seed');
+      setUnlockPw('');
+      setError('');
+      setToast(t('Đã quên máy này. Lần sau mở két ở đây phải gõ 12 từ.', 'This device was forgotten. Unlocking here now needs the 12 words.'));
+    } catch {
+      setError(t('Chưa bỏ được mật khẩu của máy này. Thử lại.', 'Could not remove the password from this device. Try again.'));
+    }
+  }
+
   async function doLock() {
     // tự khóa kiểm tra mỗi 5s: đang khóa dở (ghi nháp file lớn) thì không chạy chồng lần 2
     if (lockingRef.current) return;
@@ -1774,6 +1806,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setActive(null);
     setScreen('unlock');
     setToast(t('Đã khóa. DEK đã xóa khỏi RAM.', 'Locked. The key has been cleared from memory.'));
+    // màn mở khóa cần biết máy có mật khẩu không (nút "Quên máy này")
+    const lockedId = V.loadVault()?.vaultId;
+    if (lockedId) setDeviceHasPw(await V.hasDeviceTrust(lockedId).catch(() => null));
   }
 
   async function doCreateFolder() {
@@ -3043,6 +3078,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     <button className={btnPrimary} disabled={!!busy || !!rollback} onClick={doUnlock}>                      {busy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
                       {busy || t('Mở két', 'Unlock')}
                     </button>
+
+                    {meta && deviceHasPw && (
+                      <button
+                        className="mt-4 w-full text-center text-[0.72rem] text-text-dark/70 underline decoration-white/20 underline-offset-4"
+                        disabled={!!busy}
+                        onClick={() => void doForgetOnLock()}
+                      >
+                        {t('Quên máy này — lần sau mở bằng 12 từ', 'Forget this device — unlock with the 12 words next time')}
+                      </button>
+                    )}
 
                     <button
                       className="mt-4 w-full text-center text-[0.72rem] text-text-dark/70 underline decoration-white/20 underline-offset-4"
