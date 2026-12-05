@@ -1,5 +1,13 @@
 # Két Kín - trang thái ban chay
 
+## v53 (2026-12-05) — màn két bố cục như bản mô phỏng
+- Đầu két: logo · KetKin · nhãn "Mã hóa đầu-cuối", nút khóa két vuông bo ở góc phải (thay nút "Khóa" ở thanh 4 nút).
+- Dòng đếm: "N thư mục · N mục · tự khóa sau 5 phút" — chữ tự khóa bấm được, đổi 2 → 5 → 10 phút → tắt như nút "Tự khóa" cũ. Đồng bộ + cài đặt vẫn ở cuối dòng này.
+- Ô tìm cả bề ngang. Hàng dưới: Danh sách | Lưới · sắp xếp · Chọn (xanh dương khi bật).
+- Thanh 4 nút (Chọn / Xuất / Xóa / Khóa) bỏ: Xuất và Xóa chuyển vào thanh chọn (bấm Chọn → tick → Xuất / Xóa), vẫn hỏi mật khẩu mở két như cũ.
+- Thanh 3 nút dưới đáy bỏ: thay bằng nút + nổi, mở bảng "Thêm vào két" (Tải file lên · Ghi chú · Tài khoản · Thư mục mới). Nút + ẩn khi đang chọn, đang soạn ghi chú hoặc đang tạo thư mục.
+- Ô lưới: tên 1 dòng, dòng phụ "N mục" (thư mục) hoặc "cỡ / loại · giờ" (mục); mục chưa có ảnh có nhãn loại (GHI CHÚ, TÀI KHOẢN, JPG…) và nền theo loại.
+
 ## v52 (2026-12-05) — lưới thẻ vuông như bản mô phỏng (chỉ đổi ngoại hình)
 - Dạng lưới: thẻ vuông lớn, 3 cột trên điện thoại (4–5 cột màn rộng). Ảnh phủ kín thẻ, mục khác hiện biểu tượng lớn giữa thẻ; tên và ngày ở dưới.
 - Thư mục: cả thẻ là khối xanh thân két, tên thư mục màu xanh chanh (nền sáng: xanh lá đậm).

@@ -32,8 +32,6 @@ import {
   FolderPlus,
   Image as ImageIcon,
   KeyRound,
-  LayoutGrid,
-  List,
   Loader2,
   Lock,
   LockKeyhole,
@@ -49,7 +47,6 @@ import {
   ShieldCheck,
   Timer,
   Trash2,
-  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -636,6 +633,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // folder
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
   const [showNewFolder, setShowNewFolder] = useState(false);
+  // bảng "Thêm vào két" mở từ nút + nổi
+  const [addSheet, setAddSheet] = useState(false);
   const [folderName, setFolderName] = useState('');
   // gọn danh sách: chỉ hiện 3 dòng, mũi tên xổ ra phần còn lại (xổ ra tối đa 10 dòng, hơn thì cuộn)
   // chuyển thư mục: chọn 1 thư mục khác làm cha (hoặc về gốc két)
@@ -3701,6 +3700,27 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* breadcrumb + thanh thao tác: cố định ở đầu khi cuộn, không bị đẩy lên.
                         -top-4 bù đúng lề trong py-4 của khung cuộn: top-0 làm thanh này trượt xuống
                         16px và che mép trên của mục đầu danh sách */}
+                    {/* đầu két như bản mô phỏng: logo · KetKin · nhãn mã hóa — bên phải nút khóa két */}
+                    <div className="hide-typing mb-4 flex items-center gap-2.5">
+                      <img
+                        src="/brand/logo-transparent-512.png"
+                        alt=""
+                        width={34}
+                        height={34}
+                        className="h-[34px] w-[34px] shrink-0"
+                      />
+                      <span className="font-title text-[1.15rem] font-semibold tracking-tight text-text-light">KetKin</span>
+                      <span className="kk-e2e-pill">{t('Mã hóa đầu-cuối', 'End-to-end encrypted')}</span>
+                      <div className="flex-1" />
+                      <button
+                        onClick={() => guardLeave(doLock)}
+                        className="kk-lock-btn"
+                        title={t('Khóa két — mở lại phải nhập mật khẩu hoặc 12 từ', 'Lock vault — reopening needs the password or 12 words')}
+                        aria-label={t('Khóa két', 'Lock vault')}
+                      >
+                        <Lock size={18} strokeWidth={1.8} />
+                      </button>
+                    </div>
                     <div className="hide-typing sticky -top-4 z-20 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
                     {/* breadcrumb: chỉ hiện khi đang ở trong thư mục con */}
                     <div
@@ -3736,28 +3756,30 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       ))}
                     </div>
 
-                    {/* thanh thao tác: Chọn (xanh dương khi bật) · Xuất (xanh lá) · Xóa (chữ đỏ) · Khóa */}
-                    <div className="mb-3">
-                      <div className="mb-2 flex items-center justify-between gap-2 text-[0.72rem] text-text-dark">
-                        <span className="truncate">
-                          {q
-                            ? t(
-                                `${visibleFolders.length + visibleItems.length} kết quả trong cả két`,
-                                `${visibleFolders.length + visibleItems.length} results across the vault`
-                              )
-                            : t(
-                                `${subFolders.length} thư mục · ${currentItems.length} mục`,
-                                `${subFolders.length} folders · ${currentItems.length} items here`
-                              )}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                    {/* dòng đếm như bản mô phỏng: "1 thư mục · 2 mục · tự khóa sau 5 phút" — bấm chữ tự khóa để đổi 2 → 5 → 10 phút → tắt */}
+                    <div className="mb-2.5 flex items-center justify-between gap-2 text-[0.76rem] leading-relaxed text-text-dark">
+                      <span className="min-w-0">
+                        {q
+                          ? t(
+                              `${visibleFolders.length + visibleItems.length} kết quả trong cả két`,
+                              `${visibleFolders.length + visibleItems.length} results across the vault`
+                            )
+                          : t(
+                              `${subFolders.length} thư mục · ${currentItems.length} mục`,
+                              `${subFolders.length} folders · ${currentItems.length} items here`
+                            )}
+                        {' · '}
                         <button
                           onClick={cycleAutoLock}
-                          className="vault-chip shrink-0"
+                          className="kk-autolock"
                           title={t('Tự khóa két khi không thao tác. Bấm để đổi: 2 → 5 → 10 phút → tắt.', 'Auto-lock the vault when idle. Click to cycle: 2 → 5 → 10 min → off.')}
                         >
-                          <Timer size={11} /> {t('Tự khóa', 'Auto-lock')} {autoLockMin ? `${autoLockMin}′` : t('tắt', 'off')}
+                          {autoLockMin
+                            ? t(`tự khóa sau ${autoLockMin} phút`, `auto-lock after ${autoLockMin} min`)
+                            : t('tự khóa: tắt', 'auto-lock: off')}
                         </button>
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
                         {sync.state !== 'off' && (
                           <button
                             onClick={() => void Sync.syncNow()}
@@ -3782,131 +3804,77 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         >
                           <Settings size={12} />
                         </button>
-                        </div>
                       </div>
+                    </div>
 
-                      <div className="mb-2 flex items-center gap-1.5">
-                        <div className="relative min-w-0 flex-1">
-                          <Search
-                            size={15}
-                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-dark/70"
-                          />
-                          <input
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder={t('Tìm trong két…', 'Search the vault…')}
-                            aria-label={t('Tìm theo tên', 'Search by name')}
-                            className="w-full rounded-2xl border border-line bg-[var(--c-field-bg)] py-2.5 pl-10 pr-8 text-[0.84rem] text-text-light outline-none placeholder:text-text-dark/60 focus:border-primary/50"
-                          />
-                          {query && (
-                            <button
-                              onClick={() => setQuery('')}
-                              className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-text-dark/60 transition hover:bg-chip hover:text-text-light"
-                              title={t('Xóa ô tìm', 'Clear search')}
-                            >
-                              <X size={11} />
-                            </button>
-                          )}
-                        </div>
+                    {/* ô tìm: cả bề ngang như bản mô phỏng */}
+                    <div className="relative mb-3">
+                      <Search
+                        size={16}
+                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-dark/70"
+                      />
+                      <input
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder={t('Tìm trong két…', 'Search the vault…')}
+                        aria-label={t('Tìm theo tên', 'Search by name')}
+                        className="h-[2.9rem] w-full rounded-[0.9rem] border border-line bg-[var(--c-field-bg)] pl-10 pr-9 text-[0.86rem] text-text-light outline-none placeholder:text-text-dark/60 focus:border-primary/50"
+                      />
+                      {query && (
                         <button
-                          onClick={cycleSort}
-                          className={`vault-chip shrink-0 ${sortMode !== 'default' ? 'is-on' : ''}`}
-                          title={t('Bấm để đổi cách sắp xếp', 'Click to change sort order')}
+                          onClick={() => setQuery('')}
+                          className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-text-dark/60 transition hover:bg-chip hover:text-text-light"
+                          title={t('Xóa ô tìm', 'Clear search')}
                         >
-                          <ArrowUpDown size={11} /> {SORT_LABEL[lang][sortMode]}
+                          <X size={12} />
                         </button>
-                        <button
-                          onClick={() => {
-                            // dạng danh sách không xổ thư mục: bỏ thư mục đang xổ, mục đang xổ thì giữ
-                            if (viewMode === 'grid' && expandedId && folders.some((f) => f.id === expandedId)) setExpandedId(null);
-                            setViewMode((m) => (m === 'list' ? 'grid' : 'list'));
-                          }}
-                          className="vault-chip shrink-0"
-                          title={viewMode === 'list' ? t('Xem dạng lưới', 'Grid view') : t('Xem dạng danh sách', 'List view')}
-                        >
-                          {viewMode === 'list' ? <LayoutGrid size={11} /> : <List size={11} />}
-                        </button>
+                      )}
+                    </div>
+
+                    {/* Danh sách | Lưới · sắp xếp · Chọn (xanh dương khi bật; Xuất / Xóa nằm trong thanh chọn) */}
+                    <div className="mb-3 flex items-center gap-1.5">
+                      <div role="group" aria-label={t('Kiểu xem', 'View')} className="kk-seg">
+                        {(['list', 'grid'] as const).map((m) => (
+                          <button
+                            key={m}
+                            onClick={() => {
+                              // dạng danh sách không xổ thư mục: bỏ thư mục đang xổ, mục đang xổ thì giữ
+                              if (m === 'list' && expandedId && folders.some((f) => f.id === expandedId)) setExpandedId(null);
+                              setViewMode(m);
+                            }}
+                            aria-pressed={viewMode === m}
+                            className={`kk-seg-btn ${viewMode === m ? 'is-on' : ''}`}
+                          >
+                            {m === 'list' ? t('Danh sách', 'List') : t('Lưới', 'Grid')}
+                          </button>
+                        ))}
                       </div>
-
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {/* 1. Chọn: bật ô tích ngay tại danh sách đang mở — không nhảy sang màn khác */}
-                        <button
-                          onClick={() => {
-                            if (selectMode) {
-                              stopSelect();
-                              setToast(t('Đã tắt chế độ chọn.', 'Selection mode off.'));
-                            } else {
-                              startSelect();
-                              setToast(t('Đã bật ô tích. Tick mục cần xuất hoặc xóa.', 'Checkboxes on. Tick items to export or delete.'));
-                            }
-                          }}
-                          className={`vault-action ${selectMode ? 'is-selecting' : ''}`}
-                          title={
-                            selectMode
-                              ? t('Bấm lần nữa để tắt chế độ chọn, bỏ hết ô đã tick', 'Click again to turn off selection and clear ticks')
-                              : t('Bật ô tích để chọn mục cần xuất / xóa', 'Turn on checkboxes to pick items to export / delete')
+                      <button
+                        onClick={cycleSort}
+                        className={`kk-pill-btn ml-auto ${sortMode !== 'default' ? 'is-on' : ''}`}
+                        title={t('Bấm để đổi cách sắp xếp', 'Click to change sort order')}
+                      >
+                        <ArrowUpDown size={13} /> {SORT_LABEL[lang][sortMode]}
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (selectMode) {
+                            stopSelect();
+                            setToast(t('Đã tắt chế độ chọn.', 'Selection mode off.'));
+                          } else {
+                            startSelect();
+                            setToast(t('Đã bật ô tích. Tick mục cần xuất hoặc xóa.', 'Checkboxes on. Tick items to export or delete.'));
                           }
-                        >
-                          <CheckSquare size={13} /> {selectMode ? t('Xong', 'Done') : t('Chọn', 'Select')}
-                        </button>
-
-                        {/* 2. Xuất: luôn full xanh lá, chỉ xuất đúng các mục đã tick */}
-                        <button
-                          onClick={() => {
-                            if (!selectMode) {
-                              startSelect();
-                              setToast(t('Đã bật ô tích — tick mục cần xuất rồi bấm Xuất.', 'Checkboxes on — tick items to export, then click Export.'));
-                              return;
-                            }
-                            if (!pickedItems.length) {
-                              setToast(t('Tick ít nhất 1 mục rồi bấm Xuất.', 'Tick at least 1 item, then click Export.'));
-                              return;
-                            }
-                            if (!busy) askExport();
-                          }}
-                          disabled={!!busy}
-                          className="vault-action is-primary disabled:cursor-not-allowed disabled:opacity-50"
-                          title={t('Xuất các mục đã tick (cần mật khẩu mở két)', 'Export ticked items (vault password required)')}
-                        >
-                          <Download size={13} /> {t('Xuất', 'Export')}
-                          {selectMode && pickedItems.length ? (
-                            <span className="count">{pickedItems.length}</span>
-                          ) : null}
-                        </button>
-
-                        {/* 3. Xóa: chỉ chữ đỏ, chỉ xóa đúng các mục đã tick */}
-                        <button
-                          onClick={() => {
-                            if (!selectMode) {
-                              startSelect();
-                              setToast(t('Đã bật ô tích — tick mục cần xóa rồi bấm Xóa.', 'Checkboxes on — tick items to delete, then click Delete.'));
-                              return;
-                            }
-                            if (!picked.length) {
-                              setToast(t('Tick ít nhất 1 mục rồi bấm Xóa.', 'Tick at least 1 item, then click Delete.'));
-                              return;
-                            }
-                            if (!busy) askDeletePicked();
-                          }}
-                          disabled={!!busy}
-                          className="vault-action is-danger disabled:cursor-not-allowed disabled:opacity-50"
-                          title={t('Xóa mục đã tick (cần mật khẩu mở két)', 'Delete ticked items (vault password required)')}
-                        >
-                          <Trash2 size={13} /> {t('Xóa', 'Delete')}
-                          {selectMode && picked.length ? (
-                            <span className="count">{picked.length}</span>
-                          ) : null}
-                        </button>
-
-                        {/* 4. Khóa: đang mở két thì hiện ổ khóa mở, bấm là đóng két */}
-                        <button
-                          onClick={() => guardLeave(doLock)}
-                          className="vault-action"
-                          title={t('Khóa két — mở lại phải nhập mật khẩu hoặc 12 từ', 'Lock vault — reopening needs the password or 12 words')}
-                        >
-                          <Unlock size={16} strokeWidth={1.75} /> {t('Khóa', 'Lock')}
-                        </button>
-                      </div>
+                        }}
+                        className={`kk-pill-btn ${selectMode ? 'is-selecting' : ''}`}
+                        title={
+                          selectMode
+                            ? t('Bấm lần nữa để tắt chế độ chọn, bỏ hết ô đã tick', 'Click again to turn off selection and clear ticks')
+                            : t('Bật ô tích để chọn mục cần xuất / xóa', 'Turn on checkboxes to pick items to export / delete')
+                        }
+                      >
+                        {selectMode ? t('Xong', 'Done') : t('Chọn', 'Select')}
+                      </button>
                     </div>
                     </div>
 
@@ -3917,6 +3885,21 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--c-blue)] px-2.5 py-1 text-[0.68rem] font-semibold text-white">
                             <CheckSquare size={11} /> {t(`${picked.length} mục đã chọn`, `${picked.length} selected`)}
                           </span>
+                          <button
+                            onClick={() => {
+                              if (!pickedItems.length) {
+                                setToast(t('Tick ít nhất 1 mục rồi bấm Xuất.', 'Tick at least 1 item, then click Export.'));
+                                return;
+                              }
+                              if (!busy) askExport();
+                            }}
+                            disabled={!!busy}
+                            className="kk-sel-export disabled:cursor-not-allowed disabled:opacity-50"
+                            title={t('Xuất các mục đã tick (cần mật khẩu mở két)', 'Export ticked items (vault password required)')}
+                          >
+                            <Download size={12} /> {t('Xuất', 'Export')}
+                            {pickedItems.length ? <span className="count">{pickedItems.length}</span> : null}
+                          </button>
                           {currentFolder && (
                             <button
                               onClick={() => pickItems(idsOfFolder(currentFolder))}
@@ -3949,6 +3932,21 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             title={t('Tick đúng 1 mục hoặc 1 thư mục để đổi tên', 'Tick exactly 1 item or folder to rename it')}
                           >
                             <Pencil size={11} /> {t('Đổi tên', 'Rename')}
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (!picked.length) {
+                                setToast(t('Tick ít nhất 1 mục rồi bấm Xóa.', 'Tick at least 1 item, then click Delete.'));
+                                return;
+                              }
+                              if (!busy) askDeletePicked();
+                            }}
+                            disabled={!!busy}
+                            className="kk-sel-delete disabled:cursor-not-allowed disabled:opacity-50"
+                            title={t('Xóa mục đã tick (cần mật khẩu mở két)', 'Delete ticked items (vault password required)')}
+                          >
+                            <Trash2 size={12} /> {t('Xóa', 'Delete')}
+                            {picked.length ? <span className="count">{picked.length}</span> : null}
                           </button>
                         </div>
                       </div>
@@ -4051,7 +4049,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   <div className="kk-sq folder-badge grid place-items-center">
                                     <Folder size={42} className="text-accent-main" />
                                   </div>
-                                  <div className="kk-folder-name mt-0.5 line-clamp-2 w-full break-words text-[0.74rem] font-semibold leading-tight">
+                                  <div className="kk-folder-name mt-1 w-full truncate text-[0.78rem] font-semibold leading-tight">
                                     {f.name}
                                   </div>
                                   {q && (
@@ -4059,9 +4057,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       {folderPaths.get(f.id) ?? t('Két', 'Vault')}
                                     </div>
                                   )}
-                                  {f.createdAt > 0 && (
-                                    <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(f.createdAt)}</div>
-                                  )}
+                                  <div className="text-[0.68rem] leading-none text-text-dark/80">
+                                    {t(`${countIn(f.id)} mục`, `${countIn(f.id)} item(s)`)}
+                                  </div>
                                 </button>
                                 {selectMode ? (
                                   <input
@@ -4108,22 +4106,36 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   className="flex w-full flex-col items-stretch gap-1 text-left"
                                   title={whenTip(d.titleText, d.createdAt, d.updatedAt)}
                                 >
-                                  <div className="kk-sq grid place-items-center overflow-hidden">
+                                  <div className="kk-sq grid place-items-center overflow-hidden" data-kind={d.type}>
                                     {d.type === 'file' && d.thumb ? (
                                       <Thumb item={d} mime={fm.mime} fill />
                                     ) : (
-                                      <ItemIcon type={d.type} mime={fm.mime} size={36} />
+                                      <div className="flex flex-col items-center gap-1.5">
+                                        <ItemIcon type={d.type} mime={fm.mime} size={30} />
+                                        <span className="kk-sq-label">
+                                          {d.type === 'file'
+                                            ? kindLabel(d.titleText, fm.mime)
+                                            : d.type === 'credential'
+                                              ? t('TÀI KHOẢN', 'ACCOUNT')
+                                              : t('GHI CHÚ', 'NOTE')}
+                                        </span>
+                                      </div>
                                     )}
                                   </div>
-                                  <div className="mt-0.5 line-clamp-2 w-full break-words text-[0.74rem] font-medium leading-tight text-text-light">
+                                  <div className="mt-1 w-full truncate text-[0.78rem] font-medium leading-tight text-text-light">
                                     {d.titleText}
                                   </div>
                                   {q && (
                                     <div className="w-full truncate text-[0.56rem] leading-none text-text-dark/60">{pathOfItem(d)}</div>
                                   )}
-                                  {d.createdAt > 0 && (
-                                    <div className="mono text-[0.56rem] leading-none text-text-dark/60">{shortWhen(d.createdAt)}</div>
-                                  )}
+                                  <div className="truncate text-[0.68rem] leading-none text-text-dark/80">
+                                    {d.type === 'file'
+                                      ? V.formatBytes(fm.size)
+                                      : d.type === 'credential'
+                                        ? t('Tài khoản', 'Account')
+                                        : t('Ghi chú', 'Note')}
+                                    {d.createdAt > 0 && <> · {shortWhen(d.createdAt)}</>}
+                                  </div>
                                 </button>
                                 {selectMode && (
                                   <input
@@ -4185,38 +4197,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </p>
                     )}
 
-                    {!selectMode && (
-                    <div className="hide-typing sticky bottom-0 z-10 -mx-4 mt-auto grid grid-cols-3 gap-2 border-t border-line bg-surface-deep/95 px-4 py-3 backdrop-blur">
-                      <button
-                        className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent/30 bg-accent/[0.07] px-2 py-2.5 text-[0.78rem] font-medium text-accent-light transition hover:bg-accent/[0.12]"
-                        onClick={() => {
-                          setShowNewFolder(true);
-                          setError('');
-                        }}
-                      >
-                        <FolderPlus size={15} /> {t('Thư mục mới', 'New folder')}
-                      </button>
-                      <button
-                        className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-primary-main px-2 py-2.5 text-[0.78rem] font-semibold text-[#04120c] transition hover:brightness-110"
-                        onClick={() => fileInput.current?.click()}
-                      >
-                        <Upload size={15} /> {t('Tải file lên', 'Upload file')}
-                      </button>
-                      <button
-                        className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2 py-2.5 text-[0.78rem] font-medium transition ${
-                          noteOpen
-                            ? 'border-line-strong bg-chip-strong text-text-light'
-                            : 'border-line bg-chip text-text-light hover:bg-chip'
-                        }`}
-                        onClick={() => {
-                          setNoteOpen((o) => !o);
-                          setError('');
-                        }}
-                      >
-                        <FileText size={15} /> {t('Ghi chú', 'Note')}
-                      </button>
-                    </div>
-                    )}
                     <input
                       ref={fileInput}
                       type="file"
@@ -4439,6 +4419,89 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </p>
                       )}
                     </div>
+                    )}
+
+                    {/* nút + nổi như bản mô phỏng: mở bảng "Thêm vào két" (Tải file lên · Ghi chú · Tài khoản · Thư mục mới) */}
+                    {!selectMode && !noteOpen && !showNewFolder && (
+                      <div className="hide-typing pointer-events-none sticky bottom-4 z-10 mt-auto flex justify-end pt-4">
+                        <button
+                          onClick={() => {
+                            setAddSheet(true);
+                            setError('');
+                          }}
+                          className="kk-fab pointer-events-auto"
+                          title={t('Thêm vào két', 'Add to vault')}
+                          aria-label={t('Thêm vào két', 'Add to vault')}
+                        >
+                          <Plus size={24} strokeWidth={2} />
+                        </button>
+                      </div>
+                    )}
+                    {addSheet && (
+                      <div className="fixed inset-0 z-50 flex items-end justify-center">
+                        <button
+                          onClick={() => setAddSheet(false)}
+                          aria-label={t('Đóng bảng thêm', 'Close')}
+                          className="absolute inset-0 bg-[color:var(--c-scrim)]"
+                        />
+                        <div className="kk-sheet relative m-2.5 w-full max-w-md rounded-[1.75rem] px-4 pb-3.5 pt-2.5">
+                          <div aria-hidden className="mx-auto h-1 w-10 rounded-full bg-chip-strong" />
+                          <h2 className="mx-1 mb-3 mt-3.5 font-title text-[1.3rem] font-semibold text-text-light">
+                            {t('Thêm vào két', 'Add to vault')}
+                          </h2>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              onClick={() => {
+                                setAddSheet(false);
+                                fileInput.current?.click();
+                              }}
+                              className="kk-sheet-btn is-primary"
+                            >
+                              <Upload size={18} /> {t('Tải file lên', 'Upload file')}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setAddSheet(false);
+                                setAddType('note');
+                                setNoteOpen(true);
+                                setError('');
+                                setTimeout(() => document.getElementById('note-composer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
+                              }}
+                              className="kk-sheet-btn"
+                            >
+                              <FileText size={18} /> {t('Ghi chú', 'Note')}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setAddSheet(false);
+                                setAddType('credential');
+                                setNoteOpen(true);
+                                setError('');
+                                setTimeout(() => document.getElementById('note-composer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
+                              }}
+                              className="kk-sheet-btn"
+                            >
+                              <KeyRound size={18} /> {t('Tài khoản', 'Account')}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setAddSheet(false);
+                                setShowNewFolder(true);
+                                setError('');
+                              }}
+                              className="kk-sheet-btn"
+                            >
+                              <FolderPlus size={18} /> {t('Thư mục mới', 'New folder')}
+                            </button>
+                          </div>
+                          <button
+                            onClick={() => setAddSheet(false)}
+                            className="mt-2 h-11 w-full rounded-xl text-[0.86rem] text-text-dark transition hover:text-text-light"
+                          >
+                            {t('Đóng', 'Close')}
+                          </button>
+                        </div>
+                      </div>
                     )}
 
                   </div>
