@@ -7,8 +7,10 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  Maximize2,
   HardDrive,
   ArrowRight,
   ArrowUpDown,
@@ -348,6 +350,49 @@ function Thumb({ item, mime, big = false, fill = false }: { item: V.VaultItem; m
 }
 
 /**
+ * Xem ảnh toàn màn hình. Bấm ảnh: vừa màn hình ↔ kích thước thật (cuộn để xem từng phần).
+ * Đóng: nút ✕, phím Esc, hoặc bấm vào nền tối. Vẽ thẳng vào <body> để không bị khung két cắt.
+ */
+function ImageZoom({ src, alt, closeLabel, onClose }: { src: string; alt: string; closeLabel: string; onClose: () => void }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const closeOnBackdrop = (e: React.MouseEvent) => {
+    if (e.target === e.currentTarget) onClose();
+  };
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[70] bg-black/90">
+      <div className="h-full w-full overflow-auto" onClick={closeOnBackdrop}>
+        <div className="flex min-h-full w-max min-w-full p-3" onClick={closeOnBackdrop}>
+          <img
+            src={src}
+            alt={alt}
+            onClick={() => setFull((f) => !f)}
+            className={`m-auto select-none ${
+              full ? 'max-w-none cursor-zoom-out' : 'max-h-[calc(100vh-1.5rem)] max-w-[calc(100vw-1.5rem)] cursor-zoom-in object-contain'
+            }`}
+          />
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={closeLabel}
+        className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+      >
+        <X size={20} />
+      </button>
+    </div>,
+    document.body
+  );
+}
+
+/**
  * Tên có nút ✏️ để đổi ngay tại chỗ: Enter lưu, Esc hủy, bấm ra ngoài là lưu.
  * File: chỉ bôi đen phần tên (giữ đuôi). Đổi đuôi hoặc trùng tên → cảnh báo, Enter
  * lần nữa mới lưu. Lưu = onSave() (vaultStore mã hóa lại trường tên trước khi ghi).
@@ -644,6 +689,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   // bảng "Thêm vào két" mở từ nút + nổi
   const [addSheet, setAddSheet] = useState(false);
+  // ảnh đang phóng to toàn màn hình (xem nhanh ở hàng xổ hoặc màn chi tiết)
+  const [zoomImg, setZoomImg] = useState<{ src: string; alt: string } | null>(null);
+  const closeZoom = useCallback(() => setZoomImg(null), []);
   // Telegram Desktop bỏ qua tải xuống kiểu <a download> → file đã giải mã chờ người dùng bấm "Lưu vào máy…"
   const [pendingSaves, setPendingSaves] = useState<{ id: number; blob: Blob; name: string; saved: boolean }[]>([]);
   const saveSeq = useRef(0);
@@ -1809,6 +1857,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     persistedFiles.current.clear();
     setPending([]);
     setPendingSaves([]);
+    setZoomImg(null);
     setFolders([]);
     setFileUrl('');
     setFileText('');
@@ -3021,11 +3070,21 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               (peekReplace ? peekReplace.kind : peekKind) ===
                 'image' &&
               (peekReplace ? peekReplace.url : peekUrl) && (
-                <img
-                  src={peekReplace ? peekReplace.url : peekUrl}
-                  alt={peekReplace?.file.name ?? d.titleText}
-                  className="max-h-[210px] w-full rounded-xl border border-line object-contain"
-                />
+<button
+                  type="button"
+                  onClick={() => setZoomImg({ src: peekReplace ? peekReplace.url : peekUrl, alt: peekReplace?.file.name ?? d.titleText })}
+                  title={t('Bấm để phóng to', 'Click to enlarge')}
+                  className="group relative block w-full cursor-zoom-in"
+                >
+                  <img
+                    src={peekReplace ? peekReplace.url : peekUrl}
+                    alt={peekReplace?.file.name ?? d.titleText}
+                    className="max-h-[210px] w-full rounded-xl border border-line object-contain"
+                  />
+                  <span className="pointer-events-none absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white opacity-80 transition group-hover:opacity-100">
+                    <Maximize2 size={15} />
+                  </span>
+                </button>
               )}
 
             {!peekLoading &&
@@ -4463,6 +4522,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </button>
                       </div>
                     )}
+                    {zoomImg && <ImageZoom src={zoomImg.src} alt={zoomImg.alt} closeLabel={t('Đóng ảnh', 'Close image')} onClose={closeZoom} />}
                     {pendingSaves.length > 0 && (
                       <div className="fixed inset-0 z-50 flex items-end justify-center">
                         <button
@@ -4946,6 +5006,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
                     {active.type === 'file' && (
                       <div className="mb-4">
+                        {zoomImg && <ImageZoom src={zoomImg.src} alt={zoomImg.alt} closeLabel={t('Đóng ảnh', 'Close image')} onClose={closeZoom} />}
                         {fileLoading && (
                           <div className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-4 text-[0.78rem] text-text-dark">
                             <Loader2 size={14} className="animate-spin" /> {fileLoading}
@@ -4960,11 +5021,21 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         )}
 
                         {!fileLoading && viewKind === 'image' && viewUrl && (
-                          <img
-                            src={viewUrl}
-                            alt={stagedReplace?.name ?? active.titleText}
-                            className="max-h-[320px] w-full rounded-xl border border-line object-contain"
-                          />
+<button
+                  type="button"
+                  onClick={() => setZoomImg({ src: viewUrl, alt: stagedReplace?.name ?? active.titleText })}
+                  title={t('Bấm để phóng to', 'Click to enlarge')}
+                  className="group relative block w-full cursor-zoom-in"
+                >
+                  <img
+                    src={viewUrl}
+                    alt={stagedReplace?.name ?? active.titleText}
+                    className="max-h-[320px] w-full rounded-xl border border-line object-contain"
+                  />
+                  <span className="pointer-events-none absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white opacity-80 transition group-hover:opacity-100">
+                    <Maximize2 size={15} />
+                  </span>
+                </button>
                         )}
 
                         {!fileLoading && viewKind === 'video' && viewUrl && (

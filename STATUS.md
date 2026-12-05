@@ -4,6 +4,7 @@
 - Telegram Desktop (Windows, WebView2) lặng lẽ bỏ qua tải xuống kiểu `<a download>`: bấm "Giải mã & tải xuống" không ra file nào.
 - Khi `tgWebAppPlatform=tdesktop` và có `showSaveFilePicker`: file giải mã xong chờ trong hộp "Lưu vào máy", bấm "Lưu…" mở hộp "Lưu thành…" của Windows để chọn chỗ lưu (cần cú bấm mới nên không mở thẳng). Hộp lưu bị chặn thì thử lại cách thường. Khóa két là xóa hàng chờ.
 - Trình duyệt, Telegram điện thoại, Telegram Web: không đổi.
+- Ảnh xem trước (hàng xổ + màn chi tiết) bấm được để phóng to toàn màn hình: bấm ảnh đổi vừa màn hình ↔ kích thước thật (cuộn được); đóng bằng ✕, Esc hoặc bấm nền. Khóa két là đóng luôn.
 
 ## v54b (2026-12-05) — sửa tận gốc lỗi bộ đệm /assets trả nhầm HTML
 - Bỏ quy tắc `/assets/*` immutable trong `deploy/_headers`. `npm run build` tự ghi một quy tắc immutable cho từng file có thật trong `dist/assets/` (86 file, tổng 89/100 quy tắc; vượt 100 thì build dừng).
