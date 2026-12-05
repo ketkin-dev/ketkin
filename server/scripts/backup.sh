@@ -19,7 +19,8 @@ CONF_DIR="${KETKIN_CONF_DIR:-/etc/ketkin}"
 SSH_CONFIG="$CONF_DIR/backup_ssh_config"
 STAMP_DIR="${STATE_DIRECTORY:-/var/lib/ketkin-backup}"
 
-export RESTIC_REPOSITORY="sftp:ketkin-backup:/ketkin-restic"
+# đường dẫn tương đối = nằm trong thư mục nhà của Storage Box (gốc / không ghi được)
+export RESTIC_REPOSITORY="sftp:ketkin-backup:ketkin-restic"
 export RESTIC_PASSWORD_FILE="$CONF_DIR/restic-password"
 export RESTIC_CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/ketkin-restic}"
 
