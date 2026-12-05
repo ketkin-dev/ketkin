@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v54 (2026-12-05) — két rộng theo cửa sổ, hàng đầu đứng yên, xem ảnh nhanh hơn
+- Máy tính: khung két rộng tới 1240px (trước 900px) — phóng to cửa sổ Telegram thì két to theo.
+- Hàng đầu (Mã hóa đầu-cuối · đồng bộ · cài đặt · khóa) nằm trong khung dính cùng ô tìm: cuộn danh sách không trôi mất.
+- Lưới tự co: ô tối thiểu ~74px trên điện thoại (4 cột), ~100px trên màn rộng (nhiều cột). Chữ tên / dòng phụ nhỏ lại theo.
+- Xem nhanh ảnh: trước đây mỗi lần danh sách được đọc lại (đồng bộ nền…) thì lượt giải mã đang chạy bị hủy và chạy lại từ đầu → có lúc quay mãi. Giờ chỉ chạy lại khi đổi mục / đổi file. Trong lúc chờ hiện ảnh nhỏ (mờ) có sẵn + % giải mã với file nhiều khối. File tải lên từ máy khác vẫn phải tải bản mã hóa từ server lần đầu (lần sau có sẵn trên máy).
+
 ## v53 (2026-12-05) — màn két bố cục như bản mô phỏng
 - Đầu két: nhãn "Mã hóa đầu-cuối", nút khóa két vuông bo ở góc phải (thay nút "Khóa" ở thanh 4 nút). Không lặp logo / chữ KetKin vì thanh trên cùng đã có.
 - Dòng đếm: "N thư mục · N mục · tự khóa sau 5 phút" — chữ tự khóa bấm được, đổi 2 → 5 → 10 phút → tắt như nút "Tự khóa" cũ. Đồng bộ + cài đặt vẫn ở cuối dòng này.

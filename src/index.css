@@ -473,13 +473,13 @@ h1, h2, h3, h4 {
   .kk-sq {
     aspect-ratio: 1 / 1;
     width: 100%;
-    border-radius: 1rem;
+    border-radius: 0.85rem;
     border: 1px solid var(--c-line-soft);
     background: var(--c-chip);
     transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
   }
   .kk-sq.folder-badge {
-    border-radius: 1rem;
+    border-radius: 0.85rem;
   }
   .kk-sq.folder-badge svg {
     stroke-width: 1.6;
@@ -511,8 +511,21 @@ h1, h2, h3, h4 {
   .kk-sq[data-kind='credential'] {
     background: #1a2422;
   }
+  /* lưới tự co: ô tối thiểu ~74px trên điện thoại (4 cột), ~100px trên màn rộng */
+  .kk-grid {
+    grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+  }
+  @media (min-width: 640px) {
+    .kk-grid {
+      grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+    }
+  }
+  .kk-folder-ico {
+    width: 46%;
+    height: auto;
+  }
   .kk-sq-label {
-    font-size: 0.68rem;
+    font-size: 0.6rem;
     letter-spacing: 0.08em;
     color: rgba(237, 230, 211, 0.6);
   }

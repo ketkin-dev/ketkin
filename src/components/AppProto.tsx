@@ -1051,7 +1051,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     [decoded, expandedId]
   );
 
+  // chỉ chạy lại khi đổi mục / đổi file, không phải mỗi lần danh sách được đọc lại
+  const expandedRef = useRef(expandedItem);
+  expandedRef.current = expandedItem;
+  const peekKey = expandedItem ? `${expandedItem.id}|${expandedItem.blobId ?? ''}|${expandedItem.updatedAt ?? ''}|${expandedItem.bodyText}` : '';
+
   useEffect(() => {
+    const expandedItem = expandedRef.current;
     setPeekUrl('');
     setPeekText('');
     setPeekLoading('');
@@ -1073,7 +1079,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     (async () => {
       setPeekLoading(tr('Đang giải mã trên máy bạn…', 'Decrypting on your device…'));
       try {
-        const { blob, meta: pm } = await V.decryptFile(expandedItem);
+        const { blob, meta: pm } = await V.decryptFile(expandedItem, (d, n) => {
+          if (!cancelled && n > 1)
+            setPeekLoading(tr(`Đang giải mã trên máy bạn… ${Math.round((d / n) * 100)}%`, `Decrypting on your device… ${Math.round((d / n) * 100)}%`));
+        });
         if (cancelled) return;
         const k = V.fileKind(pm.mime, expandedItem.titleText);
         setPeekKind(k);
@@ -1101,7 +1110,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       cancelled = true;
       if (revoked) setTimeout(() => URL.revokeObjectURL(revoked), 3000);
     };
-  }, [expandedItem]);
+  }, [peekKey]);
 
   // đổi thư mục / đổi màn / khóa két → thu gọn hết
   useEffect(() => {
@@ -2954,12 +2963,23 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
               </div>
             )}
 
-            {peekLoading && (
+            {peekLoading && peekKind === 'image' && d.type === 'file' && d.thumb ? (
+              // ảnh nhỏ đã có sẵn hiện ngay (mờ) trong lúc tải + giải mã bản đầy đủ
+              <div className="relative grid h-[210px] place-items-center overflow-hidden rounded-xl border border-line bg-well">
+                <div className="absolute inset-0 scale-105 opacity-70 blur-[3px]">
+                  <Thumb item={d} mime={parseFileMeta(d.type, d.bodyText).mime} fill />
+                </div>
+                <div className="relative flex items-center gap-2 rounded-full bg-surface-deep/85 px-3 py-1.5 text-[0.74rem] text-text-light">
+                  <Loader2 size={13} className="animate-spin" />
+                  {peekLoading}
+                </div>
+              </div>
+            ) : peekLoading ? (
               <div className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-4 text-[0.76rem] text-text-dark">
                 <Loader2 size={13} className="animate-spin" />
                 {peekLoading}
               </div>
-            )}
+            ) : null}
 
             {!peekLoading &&
               (peekReplace ? peekReplace.kind : peekKind) ===
@@ -3203,7 +3223,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         {/* ---------------------------- phone ---------------------------- */}
         <div
           className={`mx-auto flex h-full min-h-0 w-full min-w-0 flex-col ${
-            isWorkScreen ? (showServer ? 'max-w-[760px]' : 'max-w-[900px]') : 'max-w-[400px]'
+            isWorkScreen ? (showServer ? 'max-w-[760px]' : 'max-w-[1240px]') : 'max-w-[400px]'
           }`}
         >
           <div className="flex min-h-0 flex-1 flex-col rounded-[2.4rem] border border-line bg-surface-dark p-2.5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none">
@@ -3681,8 +3701,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* breadcrumb + thanh thao tác: cố định ở đầu khi cuộn, không bị đẩy lên.
                         -top-4 bù đúng lề trong py-4 của khung cuộn: top-0 làm thanh này trượt xuống
                         16px và che mép trên của mục đầu danh sách */}
-                    {/* đầu két: nhãn mã hóa — bên phải nút khóa két (logo đã có ở thanh trên cùng) */}
-                    <div className="hide-typing mb-4 flex items-center gap-2">
+                    <div className="hide-typing sticky -top-4 z-20 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
+                    {/* đầu két: nhãn mã hóa — bên phải đồng bộ, cài đặt, khóa. Nằm trong khung dính: cuộn vẫn đứng yên */}
+                    <div className="mb-3 flex items-center gap-2">
                       <span className="kk-e2e-pill">{t('Mã hóa đầu-cuối', 'End-to-end encrypted')}</span>
                       <div className="flex-1" />
                       {sync.state !== 'off' && (
@@ -3718,7 +3739,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         <Lock size={18} strokeWidth={1.8} />
                       </button>
                     </div>
-                    <div className="hide-typing sticky -top-4 z-20 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
                     {/* breadcrumb: chỉ hiện khi đang ở trong thư mục con */}
                     <div
                       className={`mb-3 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[0.76rem] font-medium ${
@@ -3990,7 +4010,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* dạng lưới: icon nhỏ + tên dưới, gọn như Windows Explorer — không khung/nền để đỡ chiếm chỗ */}
                     {viewMode === 'grid' && (
                       // grid-flow-row-dense: phần xổ chiếm cả hàng ngay dưới ô vừa bấm, các ô sau lấp chỗ trống phía trên
-                      <div className="mt-2 grid grid-flow-row-dense grid-cols-3 gap-x-2.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5">
+                      <div className="kk-grid mt-2 grid grid-flow-row-dense gap-x-2 gap-y-2.5">
                         {visibleFolders.map((f) => {
                           // chế độ chọn: bấm vào ô là chọn / bỏ chọn cả thư mục (như ô tích ở dạng danh sách)
                           const ids = selectMode ? idsOfFolder(f.id) : [];
@@ -4017,12 +4037,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   title={whenTip(f.name, f.createdAt, f.updatedAt)}
                                 >
                                   <div className="kk-sq folder-badge grid place-items-center">
-                                    <svg aria-hidden="true" width="46" height="46" viewBox="0 0 24 24">
+                                    <svg aria-hidden="true" className="kk-folder-ico" viewBox="0 0 24 24">
                                       <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#7DBF4A" />
                                       <path d="M3 10.2a1.6 1.6 0 0 1 1.6-1.6h14.8a1.6 1.6 0 0 1 1.6 1.6V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#C4F08A" />
                                     </svg>
                                   </div>
-                                  <div className="kk-folder-name mt-1 w-full truncate text-[0.78rem] font-semibold leading-tight">
+                                  <div className="kk-folder-name mt-1 w-full truncate text-[0.72rem] font-semibold leading-tight">
                                     {f.name}
                                   </div>
                                   {q && (
@@ -4030,7 +4050,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       {folderPaths.get(f.id) ?? t('Két', 'Vault')}
                                     </div>
                                   )}
-                                  <div className="text-[0.68rem] leading-none text-text-dark/80">
+                                  <div className="text-[0.62rem] leading-none text-text-dark/80">
                                     {t(`${countIn(f.id)} mục`, `${countIn(f.id)} item(s)`)}
                                   </div>
                                 </button>
@@ -4092,13 +4112,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       </span>
                                     )}
                                   </div>
-                                  <div className="mt-1 w-full truncate text-[0.78rem] font-medium leading-tight text-text-light">
+                                  <div className="mt-1 w-full truncate text-[0.72rem] font-medium leading-tight text-text-light">
                                     {d.titleText}
                                   </div>
                                   {q && (
                                     <div className="w-full truncate text-[0.56rem] leading-none text-text-dark/60">{pathOfItem(d)}</div>
                                   )}
-                                  <div className="truncate text-[0.68rem] leading-none text-text-dark/80">
+                                  <div className="truncate text-[0.62rem] leading-none text-text-dark/80">
                                     {d.type === 'file'
                                       ? V.formatBytes(fm.size)
                                       : d.type === 'credential'
