@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   FolderOpen,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   HardDrive,
@@ -165,6 +166,8 @@ const SORT_LABEL: Record<'vi' | 'en', Record<SortMode, string>> = {
 const AUTO_LOCK_KEY = 'ketkin.autolock.v1';
 const AUTO_LOCK_STEPS = [2, 5, 10, 0];
 const VIEW_MODE_KEY = 'ketkin.viewmode.v1';
+const TILE_SIZE_KEY = 'ketkin.tilesize.v1';
+type TileSize = 'l' | 'm' | 's';
 /** mật khẩu / seed đã copy bị xóa khỏi clipboard sau bấy nhiêu ms */
 const CLIP_CLEAR_MS = 30_000;
 
@@ -721,6 +724,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   useEffect(() => {
     localStorage.setItem(VIEW_MODE_KEY, viewMode);
   }, [viewMode]);
+  // cỡ ô trong dạng lưới, như "Biểu tượng lớn / trung bình / nhỏ" của Windows — mặc định trung bình
+  const [tileSize, setTileSize] = useState<TileSize>(() => {
+    const raw = localStorage.getItem(TILE_SIZE_KEY);
+    return raw === 'l' || raw === 's' ? raw : 'm';
+  });
+  const [sizeMenu, setSizeMenu] = useState(false);
+  const tileText = tileSize === 's' ? 'text-[0.66rem]' : tileSize === 'l' ? 'text-[0.82rem]' : 'text-[0.72rem]';
+  useEffect(() => {
+    localStorage.setItem(TILE_SIZE_KEY, tileSize);
+  }, [tileSize]);
   // tự khóa két sau N phút không thao tác (0 = tắt)
   const [autoLockMin, setAutoLockMin] = useState<number>(() => {
     const raw = localStorage.getItem(AUTO_LOCK_KEY);
@@ -4023,9 +4036,56 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           </button>
                         ))}
                       </div>
+                      {viewMode === 'grid' && (
+                        <div className="relative ml-auto">
+                          <button
+                            onClick={() => setSizeMenu((v) => !v)}
+                            className={`kk-pill-btn kk-pill-icon ${sizeMenu ? 'is-on' : ''}`}
+                            aria-haspopup="menu"
+                            aria-expanded={sizeMenu}
+                            title={t('Cỡ biểu tượng', 'Icon size')}
+                            aria-label={t('Cỡ biểu tượng', 'Icon size')}
+                          >
+                            <LayoutGrid size={16} />
+                          </button>
+                          {sizeMenu && (
+                            <>
+                              <button
+                                aria-hidden
+                                tabIndex={-1}
+                                onClick={() => setSizeMenu(false)}
+                                className="fixed inset-0 z-30 cursor-default"
+                              />
+                              <div role="menu" className="kk-menu absolute right-0 top-full z-40 mt-1.5 w-52 p-1.5">
+                                {(
+                                  [
+                                    ['l', t('Biểu tượng lớn', 'Large icons')],
+                                    ['m', t('Biểu tượng trung bình', 'Medium icons')],
+                                    ['s', t('Biểu tượng nhỏ', 'Small icons')],
+                                  ] as const
+                                ).map(([k, label]) => (
+                                  <button
+                                    key={k}
+                                    role="menuitemradio"
+                                    aria-checked={tileSize === k}
+                                    onClick={() => {
+                                      setTileSize(k);
+                                      setSizeMenu(false);
+                                    }}
+                                    className={`kk-menu-item ${tileSize === k ? 'is-on' : ''}`}
+                                  >
+                                    <span className="grid w-4 place-items-center">{tileSize === k && <Check size={14} />}</span>
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                       <button
                         onClick={cycleSort}
-                        className={`kk-pill-btn kk-pill-icon ml-auto ${sortMode !== 'default' ? 'is-on' : ''}`}
+                        className={`kk-pill-btn kk-pill-icon ${viewMode === 'grid' ? '' : 'ml-auto'} ${sortMode !== 'default' ? 'is-on' : ''}`}
                         title={`${t('Sắp xếp', 'Sort')}: ${SORT_LABEL[lang][sortMode]} — ${t('bấm để đổi', 'click to change')}`}
                         aria-label={`${t('Sắp xếp', 'Sort')}: ${SORT_LABEL[lang][sortMode]}`}
                       >
@@ -4193,7 +4253,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* dạng lưới: icon nhỏ + tên dưới, gọn như Windows Explorer — không khung/nền để đỡ chiếm chỗ */}
                     {viewMode === 'grid' && (
                       // grid-flow-row-dense: phần xổ chiếm cả hàng ngay dưới ô vừa bấm, các ô sau lấp chỗ trống phía trên
-                      <div className="kk-grid mt-2 grid grid-flow-row-dense gap-x-2 gap-y-2.5">
+                      <div data-size={tileSize} className="kk-grid mt-2 grid grid-flow-row-dense gap-x-2 gap-y-2.5">
                         {visibleFolders.map((f) => {
                           // chế độ chọn: bấm vào ô là chọn / bỏ chọn cả thư mục (như ô tích ở dạng danh sách)
                           const ids = selectMode ? idsOfFolder(f.id) : [];
@@ -4225,7 +4285,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       <path d="M3 10.2a1.6 1.6 0 0 1 1.6-1.6h14.8a1.6 1.6 0 0 1 1.6 1.6V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#C4F08A" />
                                     </svg>
                                   </div>
-                                  <div className="kk-folder-name mt-1 w-full truncate text-[0.72rem] font-semibold leading-tight">
+                                  <div className={`kk-folder-name mt-1 w-full truncate ${tileText} font-semibold leading-tight`}>
                                     {f.name}
                                   </div>
                                   {q && (
@@ -4295,7 +4355,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                       </span>
                                     )}
                                   </div>
-                                  <div className="mt-1 w-full truncate text-[0.72rem] font-medium leading-tight text-text-light">
+                                  <div className={`mt-1 w-full truncate ${tileText} font-medium leading-tight text-text-light`}>
                                     {d.titleText}
                                   </div>
                                   {q && (

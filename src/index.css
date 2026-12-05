@@ -511,14 +511,55 @@ h1, h2, h3, h4 {
   .kk-sq[data-kind='credential'] {
     background: #1a2422;
   }
-  /* lưới tự co: ô tối thiểu ~74px trên điện thoại (4 cột), ~100px trên màn rộng */
+  /* lưới tự co theo cỡ biểu tượng (data-size: s / m / l, mặc định m):
+     m = ô tối thiểu ~74px trên điện thoại (4 cột), ~100px trên màn rộng */
   .kk-grid {
-    grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+    --kk-tile: 4.6rem;
+    grid-template-columns: repeat(auto-fill, minmax(var(--kk-tile), 1fr));
+  }
+  .kk-grid[data-size='s'] {
+    --kk-tile: 3.6rem;
+  }
+  .kk-grid[data-size='l'] {
+    --kk-tile: 6.25rem;
   }
   @media (min-width: 640px) {
     .kk-grid {
-      grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+      --kk-tile: 6.25rem;
     }
+    .kk-grid[data-size='s'] {
+      --kk-tile: 4.75rem;
+    }
+    .kk-grid[data-size='l'] {
+      --kk-tile: 9rem;
+    }
+  }
+
+  /* menu nhỏ thả xuống (cỡ biểu tượng) */
+  .kk-menu {
+    border-radius: 0.9rem;
+    border: 1px solid var(--c-line);
+    background: var(--c-surface-deep);
+    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.6);
+  }
+  .kk-menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 0.6rem;
+    padding: 0.5rem 0.6rem;
+    font-size: 0.82rem;
+    color: var(--c-text-main);
+    text-align: left;
+  }
+  .kk-menu-item:hover {
+    background: var(--c-chip);
+    color: var(--c-text-light);
+  }
+  .kk-menu-item.is-on {
+    color: var(--c-primary-light);
+    font-weight: 600;
   }
   .kk-folder-ico {
     width: 46%;

@@ -1,5 +1,9 @@
 # Két Kín - trang thái ban chay
 
+## v54e (2026-12-06) — cỡ biểu tượng trong dạng lưới
+- Dạng lưới có nút cỡ biểu tượng (cạnh nút sắp xếp) mở menu như Windows: Biểu tượng lớn / trung bình / nhỏ. Mặc định trung bình (= cỡ cũ). Nhớ lựa chọn (localStorage `ketkin.tilesize.v1`).
+- Ô tối thiểu — điện thoại: nhỏ 3.6rem, vừa 4.6rem, lớn 6.25rem; màn ≥640px: 4.75 / 6.25 / 9rem. Chữ tên đổi theo (0.66 / 0.72 / 0.82rem).
+
 ## v54d (2026-12-06) — lưu cả thư mục, nút toàn màn hình
 - Telegram Desktop: xuất nhiều file → hộp "Lưu vào máy" chỉ còn 1 nút "Lưu thư mục "<tên>"…" (không liệt kê từng file). Chọn chỗ lưu một lần (showDirectoryPicker), app tạo thư mục đúng tên trong két (đường dẫn tính từ thư mục đang mở) rồi ghi hết file, ghi chú .txt cũng vào đó. Trùng tên với file có sẵn → thêm " (2)"… không ghi đè. Không có showDirectoryPicker thì vẫn liệt kê từng file với nút "Lưu…".
 - Nút □ toàn màn hình ở đầu két (Telegram máy tính ≥ 8.0: web_app_request_fullscreen / exit). Lúc toàn màn hình app lùi xuống theo safe area của Telegram (biến CSS --tg-top trên khung gốc App.tsx); thường thì 0.
