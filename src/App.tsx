@@ -103,31 +103,34 @@ export default function App() {
     >
       <div className="shrink-0 border-b border-line-soft bg-surface-deep">
         <div className="mx-auto flex w-full max-w-[1240px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
-          <span className="font-title text-[0.82rem] font-semibold tracking-[0.16em] text-text-light">
+          <span className="shrink-0 font-title text-[0.82rem] font-semibold tracking-[0.16em] text-text-light">
             KETKIN
           </span>
-          <div className="flex items-center gap-2">
+          {/* màn hẹp (điện thoại, Telegram): nhãn ngắn, không xuống dòng */}
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <div className="flex items-center gap-1 rounded-xl border border-line bg-well-soft p-1">
             <button
               onClick={() => setView('app')}
-              className={`rounded-lg px-3 py-1.5 text-[0.76rem] transition ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[0.76rem] transition sm:px-3 ${
                 view === 'app' ? 'bg-primary-main/15 text-primary-light' : 'text-text-dark hover:text-text-light'
               }`}
             >
-              {t('App — người dùng', 'App — user view')}
+              <span className="sm:hidden">{t('Người dùng', 'User')}</span>
+              <span className="hidden sm:inline">{t('App — người dùng', 'App — user view')}</span>
             </button>
             <button
               onClick={() => setView('tech')}
-              className={`rounded-lg px-3 py-1.5 text-[0.76rem] transition ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[0.76rem] transition sm:px-3 ${
                 view === 'tech' ? 'bg-chip-strong text-text-light' : 'text-text-dark hover:text-text-light'
               }`}
             >
-              {t('Demo kỹ thuật', 'Technical demo')}
+              <span className="sm:hidden">{t('Kỹ thuật', 'Tech')}</span>
+              <span className="hidden sm:inline">{t('Demo kỹ thuật', 'Technical demo')}</span>
             </button>
           </div>
           <button
             onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
-            className="rounded-lg px-2 py-1.5 text-[0.72rem] font-semibold tracking-wide text-text-dark transition hover:bg-chip hover:text-text-light"
+            className="shrink-0 rounded-lg px-2 py-1.5 text-[0.72rem] font-semibold tracking-wide text-text-dark transition hover:bg-chip hover:text-text-light"
             title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
             aria-label={lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
             data-testid="lang-toggle"
@@ -136,7 +139,7 @@ export default function App() {
           </button>
           <button
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            className="flex items-center gap-1.5 rounded-xl border border-line bg-well-soft px-2.5 py-1.5 text-[0.76rem] text-text-main transition hover:bg-chip"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-line bg-well-soft px-2.5 py-1.5 text-[0.76rem] text-text-main transition hover:bg-chip"
             title={theme === 'light' ? t('Đổi sang nền tối', 'Switch to dark background') : t('Đổi sang nền sáng', 'Switch to light background')}
             aria-label={theme === 'light' ? t('Đổi sang nền tối', 'Switch to dark background') : t('Đổi sang nền sáng', 'Switch to light background')}
             data-testid="theme-toggle"

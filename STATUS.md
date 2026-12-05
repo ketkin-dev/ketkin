@@ -1,5 +1,22 @@
 # Két Kín - trang thái ban chay
 
+## v31 (2026-12-05) — hoàn thiện giao diện (rà soát màn hình điện thoại 375px, sáng/tối)
+- Sửa tràn ngang: tên dài (thư mục/file) làm cả app rộng 549px trên màn 375px →
+  lưới ngoài dùng `grid-cols-1` (= `minmax(0,1fr)`), khung điện thoại `min-w-0`.
+- Thanh công cụ dính (tìm kiếm/Chọn/Xuất…): `-top-4` để không che dòng đầu; `z-20`
+  để thanh nút dưới (`z-10`) không đè lên khi cuộn.
+- Thanh trên cùng không còn xuống dòng ("KETKI/N", "V/I"): nhãn ngắn trên điện thoại.
+- Ô mật khẩu khi tạo két / mở trên thiết bị mới: chữ gợi ý ngắn "Mật khẩu mới",
+  thêm danh sách điều kiện cập nhật trực tiếp (8 ký tự, hoa + thường, ký tự đặc biệt).
+- Danh sách: hiện loại file gọn (PDF, PNG…) thay vì MIME thô; đếm "3 thư mục · 5 mục";
+  nút mở rộng ghi rõ "+N mục".
+- Hàng chờ gửi: tiêu đề có bản dịch, không xuống dòng.
+- Thêm tài khoản/mật khẩu: ô mật khẩu ẩn khi gõ (có nút mắt), không cho trình quản lý
+  mật khẩu tự điền; con trỏ tự vào ô Tiêu đề.
+- Kiểm thử: không tràn ngang ở 375px, sáng/tối, danh sách/lưới, mở chi tiết mục,
+  gửi hàng chờ; không lỗi console.
+- Root mới: `0da1c17f…76d2` (92 file), `verify-release --dir dist` khớp hoàn toàn.
+
 ## v30 (2026-12-04) — kho mã công khai trên GitHub, link mã nguồn trong app
 - Kho mã: `https://github.com/ketkin-dev/ketkin` (bí danh `ketkin-dev`, email ẩn
   `…@users.noreply.github.com`). Không dùng Codeberg: điều khoản sử dụng mới của

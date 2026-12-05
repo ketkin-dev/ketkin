@@ -178,6 +178,33 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Loại file dễ đọc: "PDF", "PNG"… từ đuôi tên file; không có đuôi thì lấy phần sau "/" của MIME. */
+function kindLabel(name: string, mime: string): string {
+  const ext = /\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1];
+  if (ext) return ext.toUpperCase();
+  const sub = mime.split('/')[1]?.split(/[;+.]/)[0];
+  return sub ? sub.toUpperCase().slice(0, 8) : 'FILE';
+}
+
+/** Ba điều kiện của mật khẩu mới, tích xanh dần khi gõ (cùng quy tắc với passwordIssue). */
+function PwRules({ value, t }: { value: string; t: (vi: string, en: string) => string }) {
+  const rules: [boolean, string][] = [
+    [value.length >= 8, t('Từ 8 ký tự', '8+ characters')],
+    [/[a-z]/.test(value) && /[A-Z]/.test(value), t('Chữ hoa và thường', 'Upper & lowercase')],
+    [/[^A-Za-z0-9]/.test(value), t('Ký tự đặc biệt', 'A special character')],
+  ];
+  return (
+    <ul className="-mt-1.5 mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[0.68rem]" aria-live="polite">
+      {rules.map(([ok, label]) => (
+        <li key={label} className={`flex items-center gap-1 ${ok ? 'text-primary-light' : 'text-text-dark/70'}`}>
+          {ok ? <Check size={11} /> : <span className="mx-[3px] h-1 w-1 rounded-full bg-current" />}
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PhoneHeader({
   title,
   onBack,
@@ -551,6 +578,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [addType, setAddType] = useState<'note' | 'credential'>('note');
   const [fUser, setFUser] = useState('');
   const [fPass, setFPass] = useState('');
+  const [showFPass, setShowFPass] = useState(false);
 
   // folder
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
@@ -2436,7 +2464,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   return (
     <div className="relative mx-auto flex h-full w-full max-w-[1400px] flex-col px-3 py-3 sm:px-6 sm:py-4">
       <div
-        className={`grid min-h-0 flex-1 items-stretch gap-6 ${
+        // grid-cols-1 = minmax(0,1fr): không để tên file/thư mục dài đẩy khung két rộng quá màn hình
+        className={`grid min-h-0 flex-1 grid-cols-1 items-stretch gap-6 ${
           showServer
             ? isWorkScreen
               ? 'lg:grid-cols-[760px_1fr]'
@@ -2446,7 +2475,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       >
         {/* ---------------------------- phone ---------------------------- */}
         <div
-          className={`mx-auto flex h-full min-h-0 w-full flex-col ${
+          className={`mx-auto flex h-full min-h-0 w-full min-w-0 flex-col ${
             isWorkScreen ? (showServer ? 'max-w-[760px]' : 'max-w-[900px]') : 'max-w-[400px]'
           }`}
         >
@@ -2531,10 +2560,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         type="password"
                         value={pw}
                         onChange={(e) => setPw(e.target.value)}
-                        placeholder={t('Ít nhất 8 ký tự, hoa/thường & ký tự đặc biệt', 'At least 8 chars, upper/lowercase & a special char')}
+                        placeholder={t('Mật khẩu mới', 'New password')}
                         autoComplete="new-password"
                       />
                     </Field>
+                    <PwRules value={pw} t={t} />
                     <Field label={t('Nhập lại mật khẩu', 'Confirm password')}>
                       <input
                         className={inputCls}
@@ -2840,10 +2870,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         type="password"
                         value={devicePw}
                         onChange={(e) => setDevicePw(e.target.value)}
-                        placeholder={t('Ít nhất 8 ký tự, hoa/thường & ký tự đặc biệt', 'At least 8 chars, upper/lowercase & a special char')}
+                        placeholder={t('Mật khẩu mới', 'New password')}
                         autoComplete="new-password"
                       />
                     </Field>
+                    <PwRules value={devicePw} t={t} />
                     <Field label={t('Nhập lại mật khẩu', 'Confirm password')}>
                       <input
                         className={inputCls}
@@ -2885,8 +2916,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </div>
                       </div>
                     )}
-                    {/* breadcrumb + thanh thao tác: cố định ở đầu khi cuộn, không bị đẩy lên */}
-                    <div className="sticky top-0 z-10 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
+                    {/* breadcrumb + thanh thao tác: cố định ở đầu khi cuộn, không bị đẩy lên.
+                        -top-4 bù đúng lề trong py-4 của khung cuộn: top-0 làm thanh này trượt xuống
+                        16px và che mép trên của mục đầu danh sách */}
+                    <div className="sticky -top-4 z-20 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
                     {/* breadcrumb: chỉ hiện khi đang ở trong thư mục con */}
                     <div
                       className={`mb-3 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[0.76rem] font-medium ${
@@ -2931,7 +2964,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 `${visibleFolders.length + visibleItems.length} results across the vault`
                               )
                             : t(
-                                `${subFolders.length} thư mục · ${currentItems.length} mục đang mở`,
+                                `${subFolders.length} thư mục · ${currentItems.length} mục`,
                                 `${subFolders.length} folders · ${currentItems.length} items here`
                               )}
                         </span>
@@ -2953,7 +2986,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
-                            placeholder={t('Tìm file, ghi chú, thư mục…', 'Search files, notes, folders…')}
+                            placeholder={t('Tìm trong két…', 'Search the vault…')}
                             aria-label={t('Tìm theo tên', 'Search by name')}
                             className="w-full rounded-xl border border-line bg-well py-2 pl-8 pr-7 text-[0.78rem] text-text-light outline-none placeholder:text-text-dark/60 focus:border-primary/50"
                           />
@@ -3207,7 +3240,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 <span className="truncate">
                                   {q
                                     ? folderPaths.get(f.id) ?? t('Két', 'Vault')
-                                    : t(`${countIn(f.id)} mục bên trong`, `${countIn(f.id)} item(s) inside`)}
+                                    : t(`${countIn(f.id)} mục`, `${countIn(f.id)} item(s)`)}
                                 </span>
                                 {f.createdAt > 0 && (
                                   <span className="mono flex items-center gap-1 whitespace-nowrap text-text-dark/70">
@@ -3312,7 +3345,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                         ? b.note.slice(0, 40) || t('Ghi chú', 'Note')
                                         : d.type === 'credential'
                                           ? `${b.user || t('tài khoản', 'account')} · ••••••••`
-                                          : `${V.formatBytes(fm.size)} · ${fm.mime || 'file'}${
+                                          : `${V.formatBytes(fm.size)} · ${kindLabel(d.titleText, fm.mime)}${
                                               (d.version ?? 1) > 1 ? ` · v${d.version}` : ''
                                             }`}
                                     </span>
@@ -3679,6 +3712,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             : t(`Xổ ra ${hiddenRows} mục còn lại`, `Show ${hiddenRows} more items`)
                         }
                       >
+                        {!showAllFolders && <span>{t(`+${hiddenRows} mục`, `+${hiddenRows} more`)}</span>}
                         <ChevronDown
                           size={15}
                           className={`transition-transform duration-200 ${
@@ -3807,6 +3841,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           ))}
                         </div>
                         <input
+                          key={addType}
+                          autoFocus={addType === 'credential'}
                           className={`${inputCls} mb-2`}
                           value={noteTitle}
                           onChange={(e) => setNoteTitle(e.target.value)}
@@ -3824,16 +3860,32 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                               onChange={(e) => setFUser(e.target.value)}
                               placeholder={t('Tên đăng nhập — email / số điện thoại', 'Username — email / phone number')}
                             />
-                            <input
-                              className={`${inputCls} mb-2`}
-                              value={fPass}
-                              onChange={(e) => setFPass(e.target.value)}
-                              placeholder={t('Mật khẩu', 'Password')}
-                            />
+                            {/* che mật khẩu khi gõ (người bên cạnh, quay màn hình); bấm mắt để xem lại */}
+                            <div className="relative mb-2">
+                              <input
+                                type={showFPass ? 'text' : 'password'}
+                                className={`${inputCls} pr-10`}
+                                value={fPass}
+                                onChange={(e) => setFPass(e.target.value)}
+                                placeholder={t('Mật khẩu', 'Password')}
+                                autoComplete="off"
+                                data-lpignore="true"
+                                data-1p-ignore
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowFPass((v) => !v)}
+                                className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-text-dark/70 transition hover:text-text-light"
+                                aria-label={showFPass ? t('Ẩn mật khẩu', 'Hide password') : t('Hiện mật khẩu', 'Show password')}
+                                title={showFPass ? t('Ẩn mật khẩu', 'Hide password') : t('Hiện mật khẩu', 'Show password')}
+                              >
+                                {showFPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                              </button>
+                            </div>
                           </>
                         )}
                         <textarea
-                          autoFocus
+                          autoFocus={addType !== 'credential'}
                           className={`${inputCls} h-24 resize-none`}
                           value={noteDraft}
                           onChange={(e) => setNoteDraft(e.target.value)}
@@ -3865,13 +3917,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           : 'border-line bg-chip-faint'
                       }`}
                     >
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-[0.72rem] uppercase tracking-[0.12em] text-text-dark">
-                          <Upload size={12} /> Hàng chờ gửi lên server
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1.5 text-[0.72rem] uppercase tracking-[0.12em] text-text-dark">
+                          <Upload size={12} className="shrink-0" />
+                          <span className="truncate">{t('Hàng chờ gửi', 'Upload queue')}</span>
                         </span>
                         {pending.length > 0 && (
-                          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[0.66rem] font-medium text-accent-light">
-                            {pending.length} mục chưa gửi
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-accent/15 px-2 py-0.5 text-[0.66rem] font-medium text-accent-light">
+                            {t(`${pending.length} mục chưa gửi`, `${pending.length} not sent`)}
                           </span>
                         )}
                       </div>
@@ -3912,7 +3965,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   </div>
                                   <div className="mono truncate text-[0.66rem] text-text-dark">
                                     {p.kind === 'file'
-                                      ? `${V.formatBytes(p.file.size)} · ${p.file.type || 'không rõ loại'}`
+                                      ? `${V.formatBytes(p.file.size)} · ${kindLabel(p.file.name, p.file.type)}`
                                       : p.kind === 'cred'
                                         ? `tài khoản · ${p.user || 'chưa có tên đăng nhập'}`
                                         : `ghi chú · ${p.body.length} ký tự`}

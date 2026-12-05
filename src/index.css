@@ -365,10 +365,15 @@ h1, h2, h3, h4 {
 
   /* nút xổ ra / thu gọn: chỉ còn mũi tên */
   .vault-more {
-    display: grid;
-    place-items: center;
-    width: 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    width: fit-content;
+    min-width: 2rem;
     height: 1.6rem;
+    padding: 0 0.6rem;
+    font-size: 0.68rem;
     margin: 0.35rem auto 0;
     border-radius: 999px;
     border: 1px solid var(--c-line-soft);
