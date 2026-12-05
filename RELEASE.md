@@ -130,7 +130,7 @@ Pages nối thẳng vào kho GitHub công khai, build lại mỗi lần `main` �
 - Domain API nằm trong `.env.production` (công khai, có trong kho): ai chạy `npm ci && npm run build` cũng ra
   đúng bản đang chạy ở https://ketkin.app, cùng root với `release/` trong kho. Bản dev (`npm run dev`) đọc
   `.env.development.local` riêng trên máy, không bị ảnh hưởng.
-- `SKIP_DEPENDENCY_INSTALL=1` + `npm ci`: cài đúng theo `package-lock.json` (kho còn `pnpm-lock.yaml` cũ —
+- `SKIP_DEPENDENCY_INSTALL=1` + `npm ci`: cài đúng theo `package-lock.json` (lockfile duy nhất của kho —
   không để Pages tự chọn trình cài khác, ra thư viện khác, ra mã băm khác).
 - Root in ở cuối nhật ký build của Pages phải trùng root trong `release/release-manifest.json` của commit đó.
 

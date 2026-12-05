@@ -8,6 +8,9 @@ function required(name) {
 
 export const config = {
   port: Number(process.env.PORT || 8787),
+  // Mặc định chỉ nghe 127.0.0.1: proxy HTTPS (Caddy/nginx) cùng máy là cửa vào duy nhất,
+  // tường lửa có sơ hở cũng không ai gọi thẳng cổng này được. Chạy trong container thì đặt HOST=0.0.0.0.
+  host: process.env.HOST || '127.0.0.1',
 
   // Token bot THẬT, chỉ nằm ở server — không bao giờ gửi về client. Chỉ dùng để kiểm
   // initData lúc tạo tài khoản mới.

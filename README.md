@@ -6,7 +6,7 @@ Toàn bộ dữ liệu được mã hóa trên máy người dùng trước khi 
 ## Chạy thử
 
 ```bash
-npm install        # hoặc: pnpm install
+npm ci             # cài đúng theo package-lock.json
 npm run dev        # http://localhost:5173
 ```
 

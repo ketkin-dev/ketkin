@@ -47,6 +47,6 @@ const sweep = () => sweepTrash().catch((e) => console.error('sweepTrash', e));
 sweep();
 setInterval(sweep, 3600_000).unref();
 
-app.listen(config.port, () => {
-  console.log(`Két Kín backend đang chạy ở cổng ${config.port}`);
+app.listen(config.port, config.host, () => {
+  console.log(`Két Kín backend đang chạy ở ${config.host}:${config.port}`);
 });

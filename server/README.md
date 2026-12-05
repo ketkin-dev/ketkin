@@ -121,6 +121,7 @@ chữ ký mới buộc thao tác xóa phải đến từ người đang giữ 12
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
+| `HOST` | 127.0.0.1 | địa chỉ lắng nghe; chỉ đổi thành `0.0.0.0` khi chạy trong container |
 | `API_ORIGIN` | (theo request) | origin công khai của API, nằm trong chuỗi app ký — **đặt rõ khi deploy** |
 | `CHALLENGE_TTL_SECONDS` | 120 | thử thách đăng nhập sống bao lâu |
 | `INIT_DATA_MAX_AGE_SECONDS` | 3600 | initData (chỉ dùng lúc tạo tài khoản) cũ hơn → từ chối |
@@ -147,6 +148,18 @@ chép một bản cố định vào `public/` thay vì nạp từ telegram.org (
 **Đừng để server này phát luôn frontend.** Frontend đặt ở một host tĩnh riêng, không cookie,
 không đăng nhập — để không ai phát được mã độc cho riêng một người dùng. Chi tiết, kèm bộ
 header đầy đủ và cách công bố/kiểm tra mã băm mỗi bản build: `../RELEASE.md`.
+
+### Kiểm tra nhanh VPS
+
+`scripts/audit-vps.sh` chỉ đọc, không sửa gì, không in bí mật (từ file môi trường chỉ đọc
+TRUST_PROXY và API_ORIGIN; khóa SSH chỉ đếm số lượng):
+
+```bash
+sudo bash /opt/ketkin/app/server/scripts/audit-vps.sh
+```
+
+Mỗi dòng `[SỬA]` kèm cách sửa. Đường dẫn khác mặc định thì đặt `KETKIN_SERVICE`,
+`KETKIN_APP_DIR`, `KETKIN_DATA_DIR`, `KETKIN_ENV_FILE`, `KETKIN_USER`.
 
 ## Những gì CHƯA làm (nói thật)
 

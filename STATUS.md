@@ -1,5 +1,22 @@
 # Két Kín - trang thái ban chay
 
+## v41 (2026-12-05) — canh gác tự động, kiểm tra VPS, bớt thư viện
+- `.github/workflows/verify-live.yml`: mỗi 6 giờ + sau mỗi lần đẩy lên main + bấm tay.
+  (1) build lại từ mã nguồn bằng `npm ci`, Node 22.12.0 → phải ra đúng `release/release-manifest.json`
+  đã commit; (2) tải từng file từ https://ketkin.app → phải khớp danh sách đó. Sai thì job đỏ
+  (GitHub gửi email) và mở issue "ketkin.app lệch mã băm". Action ghim theo SHA commit.
+  Giới hạn: ai chiếm được tài khoản GitHub thì sửa được cả workflow — lớp độc lập vẫn là người
+  dùng tự chạy `scripts/verify-release.mjs`.
+- `server/scripts/audit-vps.sh`: kiểm tra VPS, chỉ đọc, không in bí mật (bản vá tự động, SSH,
+  tường lửa, cổng mở, sandbox systemd, quyền file .env, TRUST_PROXY, quyền thư mục dữ liệu,
+  user dịch vụ có sửa được mã không, mã server có bị sửa so với kho, access log Caddy, npm audit).
+- Server: biến `HOST`, mặc định `127.0.0.1` — API chỉ nghe nội bộ, Caddy là cửa vào duy nhất
+  (Caddy đã trỏ `127.0.0.1:8787`). Đã chạy test-auth trên máy: tất cả đúng; gọi qua địa chỉ LAN
+  không vào được.
+- Bỏ thư viện không dùng: framer-motion, @radix-ui/react-dialog, @radix-ui/react-slot,
+  class-variance-authority, clsx, tailwind-merge (+ `src/lib/utils.ts`), bỏ `pnpm-lock.yaml`.
+  Bản build không đổi một byte: root vẫn `507ed09a7bd4ad336a1190e0dd25acd74eb382cf993cbbe05c37ebbb1087ac5e`.
+
 ## v40 (2026-12-05) — trang giới thiệu thật
 - Mở ketkin.app bằng trình duyệt lần đầu → trang giới thiệu; nút "Mở két" / "Dùng ngay trên
   trình duyệt" vào app, nút "Giới thiệu" quay lại (két đang mở không bị khóa khi qua lại).
@@ -238,7 +255,7 @@ app và server.
   - kho mã công khai (GitHub/Codeberg — cần tài khoản của bạn);
   - link "Mã nguồn" trong app (AGPL §13 — thêm khi có địa chỉ kho).
 - Để ý cho F-Droid sau này:
-  - hai lockfile (`package-lock.json` + `pnpm-lock.yaml`) — nên giữ một;
+  - ~~hai lockfile~~ — đã bỏ `pnpm-lock.yaml` ở v41, chỉ còn `package-lock.json`;
   - công cụ build có file nhị phân dựng sẵn (rolldown, lightningcss…) — trình quét của
     F-Droid có thể bắt, cần xử lý ở bước đóng gói Android.
 
