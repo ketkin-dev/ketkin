@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v54g (2026-12-06) — nhớ thư mục lưu, tải là lưu luôn (Telegram Desktop)
+- Chọn thư mục lưu MỘT lần (vd. Downloads\KetKin — Windows không cho chọn thẳng Downloads/Desktop). Tay cầm thư mục nhớ trong IndexedDB riêng `ketkin-savedir` (`src/lib/saveDir.ts`), chỉ trên máy này.
+- Các lần sau: giải mã xong là ghi thẳng vào đó, không hộp thoại. Xuất thư mục "122" → tự tạo KetKinR. Trùng tên file có sẵn → thêm " (2)".
+- Mở lại Telegram: trình duyệt cần 1 cú bấm cho phép lại → hộp "Lưu vào máy" chỉ còn nút "Lưu vào "KetKin"" + "Đổi thư mục lưu…".
+- Cài đặt có mục "Thư mục lưu file": xem / Đổi… / Bỏ.
+
 ## v54f (2026-12-06) — lưu thư mục khi Windows chặn Downloads
 - Trình duyệt (WebView2 của Telegram Desktop) không cho web app chọn thẳng Downloads / Desktop / ổ đĩa ("Can't open this folder… contains system files").
 - Hộp chọn giờ mở sẵn ở Downloads (startIn) và nhớ chỗ lần trước (id). Hộp "Lưu vào máy" ghi hướng dẫn: bấm "New folder", đặt tên đúng tên thư mục trong két, rồi chọn nó.

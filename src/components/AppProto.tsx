@@ -61,6 +61,7 @@ import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
 import { tg, tgPlatform } from '../lib/telegram';
+import { canWrite, forgetSaveDir, loadSaveDir, storeSaveDir } from '../lib/saveDir';
 import StoragePlan from './StoragePlan';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
@@ -2168,6 +2169,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       ),
       async () => {
         const { blob, name } = await V.decryptFile(d);
+        setSaveFolderName('');
         if (downloadBlob(blob, name)) setToast(t('Đã giải mã và tải xuống trên máy bạn.', 'Decrypted and downloaded to your device.'));
       }
     );
@@ -2176,6 +2178,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   async function doDownloadActive() {
     if (!active || active.type !== 'file') return;
     const { blob, name } = await V.decryptFile(active);
+    setSaveFolderName('');
     if (downloadBlob(blob, name)) setToast(t('Đã giải mã và tải xuống trên máy bạn.', 'Decrypted and downloaded to your device.'));
   }
 
@@ -2416,8 +2419,19 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   }
 
   const canSaveToFolder = useSavePicker && 'showDirectoryPicker' in window;
-  // xuất nhiều file: chỉ 1 nút "Lưu thư mục…", không liệt kê từng file
-  const saveAsFolder = canSaveToFolder && pendingSaves.filter((p) => !p.saved).length > 1;
+
+  // thư mục lưu đã nhớ (chọn 1 lần) + đã được phép ghi trong lần mở app này chưa
+  const [saveDir, setSaveDir] = useState<FileSystemDirectoryHandle | null>(null);
+  const [saveDirReady, setSaveDirReady] = useState(false);
+  const savingRef = useRef(false);
+  useEffect(() => {
+    if (!canSaveToFolder) return;
+    void loadSaveDir().then(async (h) => {
+      if (!h) return;
+      setSaveDir(h);
+      setSaveDirReady(await canWrite(h, false));
+    });
+  }, [canSaveToFolder]);
 
   async function writeBlob(handle: FileSystemFileHandle, blob: Blob) {
     const w = await (handle as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable();
@@ -2426,33 +2440,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   }
 
   /**
-   * Xuất nhiều file (cả thư mục): chọn chỗ lưu MỘT lần, tạo lại đúng cây thư mục như trong két rồi
-   * ghi hết vào đó. Trùng tên với file đã có ở đó thì thêm " (2)", " (3)"… — không ghi đè.
+   * Ghi các file đang chờ vào thư mục root, giữ cây thư mục như trong két (xuất "122" → root/122/…).
+   * root đúng tên "122" thì ghi thẳng vào, không lồng 122/122. Trùng tên file có sẵn → thêm " (2)"…
    */
-  async function saveAllToFolder() {
-    type DirPicker = (o: { mode: 'readwrite'; startIn: 'downloads'; id: string }) => Promise<FileSystemDirectoryHandle>;
-    let root: FileSystemDirectoryHandle;
-    try {
-      // mở sẵn ở Downloads. Trình duyệt không cho chọn thẳng Downloads / Desktop / ổ đĩa
-      // ("contains system files") → người dùng tạo thư mục con trong hộp chọn (hướng dẫn ở hộp "Lưu vào máy")
-      root = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({
-        mode: 'readwrite',
-        startIn: 'downloads',
-        id: 'ketkin-export',
-      });
-    } catch (e) {
-      if ((e as DOMException)?.name !== 'AbortError') setError(t('Không mở được hộp chọn thư mục — bấm "Lưu…" từng file.', 'Could not open the folder picker — use "Save…" for each file.'));
-      return;
-    }
-    const todo = pendingSaves.filter((p) => !p.saved);
-    let ok = 0;
-    for (let i = 0; i < todo.length; i++) {
-      const p = todo[i];
-      setBusy(t(`Đang lưu ${i + 1}/${todo.length}: "${p.name}" …`, `Saving ${i + 1}/${todo.length}: "${p.name}" …`));
+  async function writeItems(root: FileSystemDirectoryHandle, todo: typeof pendingSaves): Promise<number[]> {
+    const done: number[] = [];
+    for (const p of todo) {
       try {
         let dir = root;
         const segs = p.dir.split('/').filter(Boolean);
-        // đã chọn (hoặc vừa tạo) đúng thư mục tên "122" → lưu thẳng vào đó, không lồng 122/122
         if (saveFolderName && root.name === safeName(saveFolderName) && segs[0] === saveFolderName) segs.shift();
         for (const seg of segs) dir = await dir.getDirectoryHandle(safeName(seg), { create: true });
         const m = /^(.*?)(\.[^.]*)?$/.exec(p.name);
@@ -2466,23 +2462,74 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           }
         }
         await writeBlob(await dir.getFileHandle(name, { create: true }), p.blob);
-        ok++;
-        setPendingSaves((q) => q.map((x) => (x.id === p.id ? { ...x, saved: true } : x)));
+        done.push(p.id);
       } catch {
-        /* file này để lại trong danh sách, bấm "Lưu…" riêng */
+        /* để lại trong hàng chờ */
       }
     }
-    setBusy('');
-    if (ok === todo.length) {
-      setPendingSaves([]);
-      setToast(
-        saveFolderName
-          ? t(`Đã lưu thư mục "${saveFolderName}" vào "${root.name}".`, `Saved folder "${saveFolderName}" into "${root.name}".`)
-          : t(`Đã lưu vào "${root.name}".`, `Saved into "${root.name}".`)
-      );
-    } else {
-      setError(t(`Lưu được ${ok}/${todo.length} file. File còn lại: bấm "Lưu…" từng file.`, `Saved ${ok}/${todo.length} files. For the rest, use "Save…" on each.`));
+    return done;
+  }
+
+  // đã có thư mục + quyền ghi → file giải mã xong là lưu luôn, không hỏi gì
+  useEffect(() => {
+    if (!saveDir || !saveDirReady || savingRef.current) return;
+    const todo = pendingSaves.filter((p) => !p.saved);
+    if (!todo.length) return;
+    savingRef.current = true;
+    void writeItems(saveDir, todo).then((done) => {
+      savingRef.current = false;
+      const ok = done.length;
+      if (ok < todo.length) {
+        setPendingSaves((q) => q.map((x) => (done.includes(x.id) ? { ...x, saved: true } : x)));
+        // thư mục bị xóa / mất quyền → hỏi lại bằng hộp "Lưu vào máy"
+        setSaveDirReady(false);
+        setError(t(`Lưu được ${ok}/${todo.length} file vào "${saveDir.name}". Bấm lưu lại hoặc đổi thư mục.`, `Saved ${ok}/${todo.length} files into "${saveDir.name}". Save again or pick another folder.`));
+        return;
+      }
+      setPendingSaves((q) => {
+        const rest = q.filter((x) => !x.saved && !done.includes(x.id));
+        if (!rest.length)
+          setToast(
+            saveFolderName
+              ? t(`Đã lưu thư mục "${saveFolderName}" vào "${saveDir.name}".`, `Saved folder "${saveFolderName}" into "${saveDir.name}".`)
+              : t(`Đã lưu vào "${saveDir.name}".`, `Saved into "${saveDir.name}".`)
+          );
+        return rest;
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSaves, saveDir, saveDirReady]);
+
+  /** Bấm "Lưu vào …": xin lại quyền ghi vào thư mục đã nhớ (cần cú bấm) — được là lưu luôn. */
+  async function allowSaveDir() {
+    if (!saveDir) return pickSaveDir();
+    if (await canWrite(saveDir, true)) setSaveDirReady(true);
+    else setError(t('Chưa được phép ghi vào thư mục đó — chọn thư mục khác.', 'No permission to write to that folder — pick another one.'));
+  }
+
+  /** Chọn (đổi) thư mục lưu — mở sẵn ở Downloads, nhớ cho các lần sau. */
+  async function pickSaveDir() {
+    type DirPicker = (o: { mode: 'readwrite'; startIn: 'downloads'; id: string }) => Promise<FileSystemDirectoryHandle>;
+    try {
+      // Trình duyệt không cho chọn thẳng Downloads / Desktop / ổ đĩa ("contains system files")
+      // → hướng dẫn tạo thư mục con (vd. KetKin) ở hộp "Lưu vào máy"
+      const h = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({
+        mode: 'readwrite',
+        startIn: 'downloads',
+        id: 'ketkin-export',
+      });
+      await storeSaveDir(h);
+      setSaveDir(h);
+      setSaveDirReady(true);
+    } catch (e) {
+      if ((e as DOMException)?.name !== 'AbortError') setError(t('Không mở được hộp chọn thư mục.', 'Could not open the folder picker.'));
     }
+  }
+
+  async function resetSaveDir() {
+    await forgetSaveDir();
+    setSaveDir(null);
+    setSaveDirReady(false);
   }
 
   async function saveWithPicker(id: number) {
@@ -4680,7 +4727,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </div>
                     )}
                     {zoomImg && <ImageZoom src={zoomImg.src} alt={zoomImg.alt} closeLabel={t('Đóng ảnh', 'Close image')} onClose={closeZoom} />}
-                    {pendingSaves.length > 0 && (
+                    {pendingSaves.some((p) => !p.saved) && !(saveDir && saveDirReady) && (
                       <div className="fixed inset-0 z-50 flex items-end justify-center">
                         <button
                           onClick={() => setPendingSaves([])}
@@ -4692,31 +4739,42 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <h2 className="mx-1 mb-1 mt-3.5 font-title text-[1.3rem] font-semibold text-text-light">
                             {t('Lưu vào máy', 'Save to your computer')}
                           </h2>
-                          {saveAsFolder ? (
+                          {canSaveToFolder && saveDir ? (
                             <>
                               <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
-                                {t('Đã giải mã trên máy bạn. Chọn chỗ để lưu thư mục.', 'Decrypted on your device. Choose where to save the folder.')}
-                              </p>
-                              <p className="mx-1 mb-3 rounded-xl border border-line bg-well px-3 py-2 text-[0.74rem] leading-snug text-text-main">
-                                {saveFolderName
-                                  ? t(
-                                      `Hộp chọn mở ở Downloads: bấm "New folder" (Thư mục mới), đặt tên "${saveFolderName}" rồi bấm "Select folder". Windows không cho chọn thẳng Downloads hay Desktop.`,
-                                      `The picker opens in Downloads: click "New folder", name it "${saveFolderName}", then "Select folder". Downloads or Desktop itself can't be chosen.`
-                                    )
-                                  : t(
-                                      'Hộp chọn mở ở Downloads: bấm "New folder" (Thư mục mới) rồi chọn thư mục đó. Windows không cho chọn thẳng Downloads hay Desktop.',
-                                      "The picker opens in Downloads: click 'New folder' and choose it. Downloads or Desktop itself can't be chosen."
-                                    )}
+                                {t('Đã giải mã trên máy bạn.', 'Decrypted on your device.')}
                               </p>
                               <button
-                                onClick={() => void saveAllToFolder()}
-                                disabled={!!busy}
+                                onClick={() => void allowSaveDir()}
+                                className="kk-pill-btn kk-sel-export h-auto w-full justify-center py-3 text-[0.9rem]"
+                              >
+                                <Download size={17} />
+                                {t(`Lưu vào "${saveDir.name}"`, `Save to "${saveDir.name}"`)}
+                              </button>
+                              <button onClick={() => void pickSaveDir()} className="mx-auto mt-2 block text-[0.74rem] text-text-dark underline underline-offset-2 hover:text-text-light">
+                                {t('Đổi thư mục lưu…', 'Change save folder…')}
+                              </button>
+                            </>
+                          ) : canSaveToFolder ? (
+                            <>
+                              <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                                {t(
+                                  'Đã giải mã trên máy bạn. Chọn thư mục lưu MỘT lần — các lần sau bấm tải là lưu luôn vào đó.',
+                                  'Decrypted on your device. Pick a save folder ONCE — after that, downloads go straight into it.'
+                                )}
+                              </p>
+                              <p className="mx-1 mb-3 rounded-xl border border-line bg-well px-3 py-2 text-[0.74rem] leading-snug text-text-main">
+                                {t(
+                                  'Hộp chọn mở ở Downloads: bấm "New folder" (Thư mục mới), đặt tên ví dụ "KetKin" rồi bấm "Select folder". Windows không cho chọn thẳng Downloads hay Desktop.',
+                                  "The picker opens in Downloads: click 'New folder', name it e.g. 'KetKin', then 'Select folder'. Downloads or Desktop itself can't be chosen."
+                                )}
+                              </p>
+                              <button
+                                onClick={() => void pickSaveDir()}
                                 className="kk-pill-btn kk-sel-export h-auto w-full justify-center py-3 text-[0.9rem]"
                               >
                                 <FolderOpen size={17} />
-                                {saveFolderName
-                                  ? t(`Lưu thư mục "${saveFolderName}"…`, `Save folder "${saveFolderName}"…`)
-                                  : t('Chọn chỗ lưu…', 'Choose where to save…')}
+                                {t('Chọn thư mục lưu…', 'Choose save folder…')}
                               </button>
                             </>
                           ) : (
@@ -4749,7 +4807,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             </>
                           )}
                           <button onClick={() => setPendingSaves([])} className="kk-pill-btn mt-3 w-full justify-center">
-                            {saveAsFolder ? t('Hủy', 'Cancel') : t('Xong', 'Done')}
+                            {canSaveToFolder ? t('Hủy', 'Cancel') : t('Xong', 'Done')}
                           </button>
                         </div>
                       </div>
@@ -4939,6 +4997,33 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         })}
                       </div>
                     </section>
+
+                    {canSaveToFolder && (
+                      <section className="mb-5">
+                        <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                          <FolderOpen size={14} /> {t('Thư mục lưu file', 'Save folder')}
+                        </div>
+                        <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                          {t(
+                            'File giải mã / xuất ra được lưu thẳng vào thư mục này trên máy tính.',
+                            'Decrypted / exported files are saved straight into this folder on your computer.'
+                          )}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1 truncate rounded-xl border border-line bg-well px-3 py-2 text-[0.8rem] text-text-light">
+                            {saveDir ? saveDir.name : t('Chưa chọn — hỏi ở lần tải đầu tiên', 'Not set — asked on first download')}
+                          </div>
+                          <button onClick={() => void pickSaveDir()} className="kk-pill-btn shrink-0">
+                            {saveDir ? t('Đổi…', 'Change…') : t('Chọn…', 'Choose…')}
+                          </button>
+                          {saveDir && (
+                            <button onClick={() => void resetSaveDir()} className="kk-pill-btn shrink-0" title={t('Quên thư mục này', 'Forget this folder')}>
+                              {t('Bỏ', 'Clear')}
+                            </button>
+                          )}
+                        </div>
+                      </section>
+                    )}
 
                     <section className="mb-5">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
