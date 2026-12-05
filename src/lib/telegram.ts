@@ -145,6 +145,22 @@ function safeJson(s: string): unknown {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Sự kiện của Telegram có khi là chuỗi JSON, có khi là object. */
+function obj(data: unknown): Record<string, unknown> {
+  const d = typeof data === 'string' ? safeJson(data) : data;
+  return d && typeof d === 'object' ? (d as Record<string, unknown>) : {};
+}
+const px = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0);
+
+// Toàn màn hình (Telegram ≥ 8.0). Lúc toàn màn hình Telegram vẽ nút của nó đè lên mép trên trang:
+// đẩy app xuống đúng phần đó qua biến CSS --tg-top (App.tsx). Thường thì --tg-top = 0.
+let fullscreen = params.get('tgWebAppFullscreen') === '1';
+let safeTop = 0;
+let contentTop = 0;
+function applyTop(): void {
+  document.documentElement.style.setProperty('--tg-top', fullscreen ? `${safeTop + contentTop}px` : '0px');
+}
 let backVisible: boolean | null = null;
 let closingConfirm: boolean | null = null;
 
@@ -155,6 +171,52 @@ export const tg = {
     post('web_app_expand');
     // vuốt danh sách xuống dễ đóng nhầm app giữa chừng; nút đóng của Telegram vẫn dùng bình thường
     if (versionAtLeast('7.7')) post('web_app_setup_swipe_behavior', { allow_vertical_swipe: false });
+    if (inTelegram && versionAtLeast('8.0')) {
+      on('fullscreen_changed', (d) => {
+        fullscreen = obj(d).is_fullscreen === true;
+        applyTop();
+      });
+      on('safe_area_changed', (d) => {
+        safeTop = px(obj(d).top);
+        applyTop();
+      });
+      on('content_safe_area_changed', (d) => {
+        contentTop = px(obj(d).top);
+        applyTop();
+      });
+      post('web_app_request_safe_area');
+      post('web_app_request_content_safe_area');
+      applyTop();
+    }
+  },
+
+  /** Nút toàn màn hình: chỉ bày trên Telegram máy tính (Windows/Linux, macOS), bản ≥ 8.0. */
+  canFullscreen(): boolean {
+    return inTelegram && versionAtLeast('8.0') && (tgPlatform === 'tdesktop' || tgPlatform === 'macos');
+  },
+
+  isFullscreen(): boolean {
+    return fullscreen;
+  },
+
+  setFullscreen(want: boolean): void {
+    post(want ? 'web_app_request_fullscreen' : 'web_app_exit_fullscreen');
+  },
+
+  /** Báo khi vào / thoát toàn màn hình (kể cả khi người dùng thoát bằng phím của Telegram). */
+  onFullscreenChanged(h: (isFull: boolean) => void): () => void {
+    const offChanged = on('fullscreen_changed', (d) => h(obj(d).is_fullscreen === true));
+    const offFailed = on('fullscreen_failed', (d) => {
+      if (obj(d).error === 'ALREADY_FULLSCREEN') {
+        fullscreen = true;
+        applyTop();
+      }
+      h(fullscreen);
+    });
+    return () => {
+      offChanged();
+      offFailed();
+    };
   },
 
   /** Thanh tiêu đề + nền của Telegram theo màu giao diện app. */

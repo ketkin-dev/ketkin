@@ -1,5 +1,9 @@
 # Két Kín - trang thái ban chay
 
+## v54d (2026-12-06) — lưu cả thư mục, nút toàn màn hình
+- Telegram Desktop: xuất nhiều file (cả thư mục) → hộp "Lưu vào máy" có nút "Lưu cả N file vào 1 thư mục…" (showDirectoryPicker): chọn chỗ lưu một lần, app tạo lại cây thư mục như trong két rồi ghi hết file. Trùng tên với file có sẵn → thêm " (2)"… không ghi đè. Vẫn bấm "Lưu…" từng file được.
+- Nút □ toàn màn hình ở đầu két (Telegram máy tính ≥ 8.0: web_app_request_fullscreen / exit). Lúc toàn màn hình app lùi xuống theo safe area của Telegram (biến CSS --tg-top trên khung gốc App.tsx); thường thì 0.
+
 ## v54c (2026-12-06) — tải file về máy trong Telegram Desktop
 - Telegram Desktop (Windows, WebView2) lặng lẽ bỏ qua tải xuống kiểu `<a download>`: bấm "Giải mã & tải xuống" không ra file nào.
 - Khi `tgWebAppPlatform=tdesktop` và có `showSaveFilePicker`: file giải mã xong chờ trong hộp "Lưu vào máy", bấm "Lưu…" mở hộp "Lưu thành…" của Windows để chọn chỗ lưu (cần cú bấm mới nên không mở thẳng). Hộp lưu bị chặn thì thử lại cách thường. Khóa két là xóa hàng chờ.

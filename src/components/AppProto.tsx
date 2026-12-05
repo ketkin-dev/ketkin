@@ -10,7 +10,9 @@ import {
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  FolderOpen,
   Maximize2,
+  Minimize2,
   HardDrive,
   ArrowRight,
   ArrowUpDown,
@@ -689,11 +691,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   // bảng "Thêm vào két" mở từ nút + nổi
   const [addSheet, setAddSheet] = useState(false);
+  // toàn màn hình của Telegram trên máy tính (nút □ ở đầu két)
+  const [isFull, setIsFull] = useState(() => tg.isFullscreen());
+  useEffect(() => tg.onFullscreenChanged(setIsFull), []);
   // ảnh đang phóng to toàn màn hình (xem nhanh ở hàng xổ hoặc màn chi tiết)
   const [zoomImg, setZoomImg] = useState<{ src: string; alt: string } | null>(null);
   const closeZoom = useCallback(() => setZoomImg(null), []);
   // Telegram Desktop bỏ qua tải xuống kiểu <a download> → file đã giải mã chờ người dùng bấm "Lưu vào máy…"
-  const [pendingSaves, setPendingSaves] = useState<{ id: number; blob: Blob; name: string; saved: boolean }[]>([]);
+  const [pendingSaves, setPendingSaves] = useState<{ id: number; blob: Blob; name: string; dir: string; saved: boolean }[]>([]);
   const saveSeq = useRef(0);
   const [folderName, setFolderName] = useState('');
   // gọn danh sách: chỉ hiện 3 dòng, mũi tên xổ ra phần còn lại (xổ ra tối đa 10 dòng, hơn thì cuộn)
@@ -2385,14 +2390,69 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const useSavePicker = tgPlatform === 'tdesktop' && 'showSaveFilePicker' in window;
 
   /** true = đã tải xuống ngay; false = đang chờ người dùng bấm "Lưu vào máy…" */
-  function downloadBlob(blob: Blob, filename: string): boolean {
+  function downloadBlob(blob: Blob, filename: string, dir = ''): boolean {
     if (useSavePicker) {
       const id = ++saveSeq.current;
-      setPendingSaves((q) => [...q, { id, blob, name: safeName(filename), saved: false }]);
+      setPendingSaves((q) => [...q, { id, blob, name: safeName(filename), dir, saved: false }]);
       return false;
     }
     anchorDownload(blob, filename);
     return true;
+  }
+
+  const canSaveToFolder = useSavePicker && 'showDirectoryPicker' in window;
+
+  async function writeBlob(handle: FileSystemFileHandle, blob: Blob) {
+    const w = await (handle as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable();
+    await w.write(blob);
+    await w.close();
+  }
+
+  /**
+   * Xuất nhiều file (cả thư mục): chọn chỗ lưu MỘT lần, tạo lại đúng cây thư mục như trong két rồi
+   * ghi hết vào đó. Trùng tên với file đã có ở đó thì thêm " (2)", " (3)"… — không ghi đè.
+   */
+  async function saveAllToFolder() {
+    type DirPicker = (o: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+    let root: FileSystemDirectoryHandle;
+    try {
+      root = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({ mode: 'readwrite' });
+    } catch (e) {
+      if ((e as DOMException)?.name !== 'AbortError') setError(t('Không mở được hộp chọn thư mục — bấm "Lưu…" từng file.', 'Could not open the folder picker — use "Save…" for each file.'));
+      return;
+    }
+    const todo = pendingSaves.filter((p) => !p.saved);
+    let ok = 0;
+    for (let i = 0; i < todo.length; i++) {
+      const p = todo[i];
+      setBusy(t(`Đang lưu ${i + 1}/${todo.length}: "${p.name}" …`, `Saving ${i + 1}/${todo.length}: "${p.name}" …`));
+      try {
+        let dir = root;
+        for (const seg of p.dir.split('/').filter(Boolean)) dir = await dir.getDirectoryHandle(safeName(seg), { create: true });
+        const m = /^(.*?)(\.[^.]*)?$/.exec(p.name);
+        let name = p.name;
+        for (let n = 2; n < 1000; n++) {
+          try {
+            await dir.getFileHandle(name); // đã có file tên này → thử tên khác
+            name = `${m?.[1] ?? p.name} (${n})${m?.[2] ?? ''}`;
+          } catch {
+            break;
+          }
+        }
+        await writeBlob(await dir.getFileHandle(name, { create: true }), p.blob);
+        ok++;
+        setPendingSaves((q) => q.map((x) => (x.id === p.id ? { ...x, saved: true } : x)));
+      } catch {
+        /* file này để lại trong danh sách, bấm "Lưu…" riêng */
+      }
+    }
+    setBusy('');
+    if (ok === todo.length) {
+      setPendingSaves([]);
+      setToast(t(`Đã lưu ${ok} file vào thư mục "${root.name}".`, `Saved ${ok} file(s) into "${root.name}".`));
+    } else {
+      setError(t(`Lưu được ${ok}/${todo.length} file. File còn lại: bấm "Lưu…" từng file.`, `Saved ${ok}/${todo.length} files. For the rest, use "Save…" on each.`));
+    }
   }
 
   async function saveWithPicker(id: number) {
@@ -2401,9 +2461,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     type Picker = (o: { suggestedName: string }) => Promise<FileSystemFileHandle>;
     try {
       const handle = await (window as unknown as { showSaveFilePicker: Picker }).showSaveFilePicker({ suggestedName: p.name });
-      const w = await (handle as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable();
-      await w.write(p.blob);
-      await w.close();
+      await writeBlob(handle, p.blob);
     } catch (e) {
       if ((e as DOMException)?.name === 'AbortError') return; // người dùng bấm Hủy
       anchorDownload(p.blob, p.name); // hộp lưu bị chặn: thử cách thường
@@ -2683,13 +2741,13 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       try {
         const { blob, meta, name } = await V.decryptFile(r);
         const filename = safeName(ensureExt(name || r.titleText, meta.mime));
-        downloadBlob(blob, filename);
+        downloadBlob(blob, filename, folderOf(r.parentId));
         okFile++;
       } catch {
         failed.push(r.titleText);
       }
-      // giãn nhịp để trình duyệt không chặn loạt tải xuống
-      await new Promise((res) => setTimeout(res, 700));
+      // giãn nhịp để trình duyệt không chặn loạt tải xuống (hộp "Lưu vào máy" thì không cần)
+      if (!useSavePicker) await new Promise((res) => setTimeout(res, 700));
     }
 
     // 2) ghi chú / tài khoản: gom thành 1 file .txt, giữ đường dẫn thư mục
@@ -3817,6 +3875,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           )}
                         </button>
                       )}
+                      {tg.canFullscreen() && (
+                        <button
+                          onClick={() => tg.setFullscreen(!isFull)}
+                          className="kk-icon-btn"
+                          title={isFull ? t('Thoát toàn màn hình', 'Exit full screen') : t('Toàn màn hình', 'Full screen')}
+                          aria-label={isFull ? t('Thoát toàn màn hình', 'Exit full screen') : t('Toàn màn hình', 'Full screen')}
+                        >
+                          {isFull ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                        </button>
+                      )}
                       <button
                         onClick={() => guardLeave(openSettings)}
                         className="kk-icon-btn"
@@ -4541,12 +4609,36 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                               'Decrypted on your device. Press "Save…" to choose where to put the file.'
                             )}
                           </p>
+                          {canSaveToFolder && pendingSaves.filter((p) => !p.saved).length > 1 && (
+                            <button
+                              onClick={() => void saveAllToFolder()}
+                              disabled={!!busy}
+                              className="kk-pill-btn kk-sel-export mb-1 h-auto w-full justify-center py-2.5 text-[0.86rem]"
+                            >
+                              <FolderOpen size={16} />
+                              {t(
+                                `Lưu cả ${pendingSaves.filter((p) => !p.saved).length} file vào 1 thư mục…`,
+                                `Save all ${pendingSaves.filter((p) => !p.saved).length} files into a folder…`
+                              )}
+                            </button>
+                          )}
+                          {canSaveToFolder && pendingSaves.filter((p) => !p.saved).length > 1 && (
+                            <p className="mx-1 mb-3 text-[0.72rem] leading-snug text-text-dark">
+                              {t(
+                                'Chọn chỗ lưu một lần — app tạo lại thư mục giống trong két và lưu hết file vào đó.',
+                                'Pick a location once — the app recreates the vault folders there and saves every file.'
+                              )}
+                            </p>
+                          )}
                           <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto">
                             {pendingSaves.map((p) => (
                               <div key={p.id} className="flex items-center gap-2 rounded-xl border border-line bg-well px-3 py-2">
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate text-[0.8rem] font-medium text-text-light">{p.name}</div>
-                                  <div className="text-[0.68rem] text-text-dark">{V.formatBytes(p.blob.size)}</div>
+                                  <div className="truncate text-[0.68rem] text-text-dark">
+                                    {p.dir ? `${p.dir}/ · ` : ''}
+                                    {V.formatBytes(p.blob.size)}
+                                  </div>
                                 </div>
                                 {p.saved ? (
                                   <span className="flex items-center gap-1 text-[0.76rem] text-text-dark">

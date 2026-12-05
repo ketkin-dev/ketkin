@@ -87,7 +87,7 @@ export default function App() {
   }, [lang]);
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden">
+    <div className="relative flex h-dvh flex-col overflow-hidden" style={{ paddingTop: 'var(--tg-top, 0px)' }}>
       <div className="hide-typing shrink-0 border-b border-line-soft bg-surface-deep">
         <div className="mx-auto flex w-full max-w-[1240px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
           <button
