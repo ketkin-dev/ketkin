@@ -3,7 +3,7 @@
 ## v55b (2026-12-06) — trang /dl có nút quay lại Telegram
 - Đã thử thật trên Android: "Mở Chrome để tải" → /dl giải mã + tải đủ 4 ảnh của thư mục 122. Server VPS đã cập nhật (8b63717).
 - /dl thêm nút "Quay lại KetKin trong Telegram" (t.me/KetKinAppBot — Mini App vẫn mở sẵn vì web_app_open_link không đóng nó). Ẩn nút "Mở két" trên đầu trang /dl.
-- Lưu ý: menu nhấn giữ ảnh của Telegram Android ("Open in…") với ảnh data: làm Telegram treo — không phải nút của KetKin.
+- Bỏ menu nhấn giữ ảnh của Telegram Android ("Open in… / Download / Copy Link" — "Open in…" với ảnh data: làm Telegram treo): mọi `<img>` không nhận chạm (`pointer-events: none`, `-webkit-touch-callout: none`, index.css); bấm vẫn tới phần tử bao ngoài. Ảnh phóng to: bấm vào khung bao để đổi vừa màn hình ↔ kích thước thật.
 
 ## v55 (2026-12-06) — tải file trên điện thoại (Telegram Android / iOS)
 - Telegram điện thoại bỏ qua `<a download>` → bấm tải không ra file. Giờ giải mã xong hiện hộp "Lưu vào máy" với:

@@ -913,3 +913,13 @@ h1, h2, h3, h4 {
 [data-typing] .typing-grow {
   height: 11rem;
 }
+
+/* Telegram Android hiện menu riêng "Open in… / Download / Copy Link" khi nhấn giữ ảnh — với ảnh
+   giải mã (data:/blob:) bấm "Open in…" làm Telegram treo. Ảnh không nhận chạm thì không có menu đó;
+   bấm vẫn tới phần tử bao ngoài (nút, ô lưới…) như cũ. */
+img {
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

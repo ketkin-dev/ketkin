@@ -377,14 +377,14 @@ function ImageZoom({ src, alt, closeLabel, onClose }: { src: string; alt: string
     <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[70] bg-black/90">
       <div className="h-full w-full overflow-auto" onClick={closeOnBackdrop}>
         <div className="flex min-h-full w-max min-w-full p-3" onClick={closeOnBackdrop}>
-          <img
-            src={src}
-            alt={alt}
-            onClick={() => setFull((f) => !f)}
-            className={`m-auto select-none ${
-              full ? 'max-w-none cursor-zoom-out' : 'max-h-[calc(100vh-1.5rem)] max-w-[calc(100vw-1.5rem)] cursor-zoom-in object-contain'
-            }`}
-          />
+          {/* bấm vào khung bao (ảnh không nhận chạm — index.css): đổi vừa màn hình ↔ kích thước thật */}
+          <div onClick={() => setFull((f) => !f)} className={`m-auto ${full ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}>
+            <img
+              src={src}
+              alt={alt}
+              className={`select-none ${full ? 'max-w-none' : 'max-h-[calc(100vh-1.5rem)] max-w-[calc(100vw-1.5rem)] object-contain'}`}
+            />
+          </div>
         </div>
       </div>
       {/* ✕ góc trên + nút Đóng dưới đáy: điện thoại nào cũng thấy ít nhất một nút (kể cả khi
