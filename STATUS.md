@@ -1,5 +1,19 @@
 # Két Kín - trang thái ban chay
 
+## v48c (2026-12-05) — rà soát an toàn trang web + API
+- So mã: ketkin.app khớp hoàn toàn bản công bố; GitHub Actions ("Kiểm tra ketkin.app", "Canh dịch
+  vụ") xanh hết; không issue nào mở.
+- API từ bên ngoài: mọi đường cần đăng nhập trả 401 (cả token giả); webhook không bí mật 401;
+  initData giả bị từ chối; thử ../ ra ngoài thư mục bị chặn; /.env, /data → 404; origin lạ không
+  được CORS cho phép; http → https; TLS 1.1 bị từ chối; chỉ mở cổng 22/80/443 (8787, DB… đóng).
+- npm audit: web + server 0 lỗ hổng. Kho git không có file bí mật (chỉ .env.production công khai,
+  token trong lịch sử là token mẫu ghi rõ "khong_phai_token_that").
+- Sửa: JSON hỏng trả 400 / quá lớn 413 thay vì 500, không ghi cả lỗi ra log (`server/src/index.js`).
+- Sửa: thêm `Strict-Transport-Security` vào `deploy/_headers` (ketkin.app chưa có; đuôi .app vốn
+  đã bắt buộc HTTPS trong trình duyệt nên rủi ro thấp). Không đổi bản build.
+- Còn mở: đường dẫn /assets/ lạ vẫn trả index.html kèm "immutable" (sự cố v43b) — cần thử 404.html
+  trên bản preview của Cloudflare Pages trước khi sửa.
+
 ## v48b (2026-12-05) — mô tả bot song ngữ
 - `server/scripts/telegram-webhook.mjs profile`: đặt mô tả ngắn + "Bot này làm được gì?" cho bot —
   bản mặc định tiếng Anh, bản tiếng Việt (language_code vi). Dung lượng miễn phí lấy từ cấu hình.

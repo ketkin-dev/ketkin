@@ -2,6 +2,7 @@
 # (xem RELEASE.md, mục 3) nên không nằm trong danh sách mã băm của bản build.
 /*
   Content-Security-Policy: frame-ancestors https://web.telegram.org https://*.telegram.org
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

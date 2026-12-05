@@ -92,6 +92,7 @@ file thừa). Nội dung:
 ```
 /*
   Content-Security-Policy: frame-ancestors https://web.telegram.org https://*.telegram.org
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Access-Control-Allow-Origin: *
@@ -107,6 +108,8 @@ file thừa). Nội dung:
   Cache-Control: public, max-age=31536000, immutable
 ```
 
+- `Strict-Transport-Security`: trình duyệt chỉ vào trang bằng HTTPS (đuôi `.app` vốn đã bắt buộc
+  HTTPS sẵn trong trình duyệt; header này để chắc ăn khi đổi tên miền).
 - `frame-ancestors` không đặt được bằng thẻ meta, phải là header. App mở trong Telegram trên
   điện thoại (webview, không bị nhúng khung) và trên Telegram Web (bị nhúng khung).
 - `Access-Control-Allow-Origin: *` là an toàn ở đây vì file đều công khai và host không có

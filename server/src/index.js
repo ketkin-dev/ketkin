@@ -45,6 +45,9 @@ app.use((req, res) => res.status(404).json({ error: 'not found' }));
 
 // Express chỉ coi là middleware xử lý lỗi khi có đủ 4 tham số, kể cả next không dùng
 app.use((err, req, res, next) => {
+  // lỗi của người gửi (JSON hỏng, quá lớn): trả 4xx, không ghi cả lỗi (có thể kèm mẩu nội dung) ra log
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad json' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too large' });
   console.error(err);
   if (!res.headersSent) res.status(500).json({ error: 'internal error' });
 });
