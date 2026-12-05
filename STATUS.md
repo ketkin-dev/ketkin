@@ -1,5 +1,51 @@
 # Két Kín - trang thái ban chay
 
+## v36 (2026-12-05) — nối app với server: đồng bộ nhiều máy
+- Bật khi build có `VITE_API_ORIGIN`; không có thì app y như cũ (chỉ lưu trên máy).
+  CSP `connect-src` tự thêm đúng domain đó; giá trị sai dạng thì build dừng.
+- `src/lib/sync.ts` mới:
+  - đăng nhập bằng chữ ký (ketkin-auth/1), token chỉ trong RAM; chưa có tài khoản thì tạo
+    bằng initData Telegram (SDK hoặc `#tgWebAppData`; bản dev cho phép initData thử);
+  - đẩy: tải blob còn thiếu lên trước (dạng `KKB1`: iv + ciphertext các khối), rồi ghi két
+    kèm `X-Ketkin-Base-Rev`; 409 → tải về, gộp, ghi lại;
+  - kéo: sau khi mở két, khi quay lại app, mỗi 60 giây, khi có mạng lại; thử lại có giãn cách;
+  - máy mới: "Tôi đã có két" + 12 từ → lấy két từ server → mở như thường;
+  - file từ máy khác chỉ tải về khi mở (vẫn mã hóa, cất lại vào IndexedDB);
+  - dọn blob không còn mục nào trỏ tới (cũ hơn 1 ngày, server còn giữ trong thùng rác);
+  - máy từng đồng bộ mà tài khoản đã bị xóa → báo, KHÔNG tự tạo lại.
+- `vaultStore.ts`:
+  - chỉ mục mã hóa có thêm "dấu xóa" (`gone`, tối đa 5000) và nhãn sửa `m` cho từng
+    thư mục/mục — dùng khi gộp; không lộ gì thêm (nằm trong khối mã hóa);
+  - `integrateRemote()`: kiểm vaultId + giải mã với AAD(vaultId, rev); máy không có thay đổi
+    chưa đẩy thì lấy nguyên bản server, có thì gộp; luôn giữ phần đầu két của máy; xóa
+    ciphertext của file đã xóa ở máy khác;
+  - ghi "rebase": thao tác dài (mã hóa file lớn) dựa trên bản đã cũ chỉ áp đúng phần nó đổi
+    lên bản mới nhất — trước đây thao tác khác ghi xen giữa cũng bị đè mất;
+  - mục mồ côi (thư mục cha bị xóa ở máy kia) ra gốc; vòng lặp thư mục bị bẻ;
+  - `wrapPw`/salt mật khẩu cũ không bao giờ nằm trong bản gửi lên.
+- Giao diện: nút trạng thái đồng bộ cạnh nút Cài đặt (bấm = đồng bộ ngay); Cài đặt có mục
+  "Đồng bộ" (server, trạng thái, lỗi, nút đồng bộ ngay); xóa tài khoản xóa trên server trước
+  (lỗi thì không xóa gì) và nói rõ trong hộp xác nhận.
+- Server: `X-Ketkin-Base-Rev` bắt buộc (409 `REV_CONFLICT` / 428); khóa ghi theo tài khoản;
+  `GET /api/blobs`; `ALLOWED_ORIGIN` nhận nhiều domain ngăn bằng dấu phẩy.
+- Kiểm thử:
+  - `server/scripts/test-auth.mjs`: 34/34 (thêm: thiếu rev gốc, rev cũ → 409, rev không
+    tăng → 400, 2 lần ghi đua nhau đúng 1 lần qua, liệt kê blob tách theo tài khoản);
+  - 2 "máy" (localhost:5173 và :5175) + server cục bộ:
+    - A đẩy két cũ lên; B mở bằng 12 từ → lấy về, đặt mật khẩu riêng, thấy đúng nội dung;
+    - A thêm ghi chú + ảnh → B tự hiện; ảnh tải về khi mở, giải mã đúng cả thumbnail;
+    - A thêm "A2" + đổi tên, B thêm "B2" + xóa thư mục cùng lúc → cả 2 máy cùng 5 mục,
+      thư mục đã xóa không sống lại;
+    - B3 về giữa lúc A đang mã hóa file 12MB → A giữ cả hai; B mở file 12MB đúng từng byte;
+    - sửa 1 ký tự chỉ mục trên đĩa server → báo lỗi toàn vẹn, không gộp, không ghi đè;
+    - A xóa tài khoản → server trống hẳn; B báo "tài khoản đã bị xóa", không tạo lại;
+    - máy mới nhập 12 từ sai checksum / không có két trên server → báo đúng lỗi;
+  - trên đĩa server chỉ có phần đầu + chỉ mục mã hóa + blob `KKB1`, không tên/chữ rõ nào.
+- Kiểm tra: tsc sạch, eslint không thêm lỗi, build mặc định ra root mới, `verify-release`
+  khớp, giấy phép OK. Build có `VITE_API_ORIGIN` → CSP `connect-src 'self' <api>`.
+- Root mới (build không nối server): `4bac80e7…eb71` (92 file).
+- Chưa làm: VPS + HTTPS + domain, thử trong Telegram thật.
+
 ## v35 (2026-12-05) — dịch đầy đủ tiếng Anh
 - Quét bằng TypeScript AST mọi chuỗi có dấu tiếng Việt không nằm trong `t()`: 170 chỗ.
   Đã dịch hết phần người dùng thấy; còn lại là bản tiếng Việt đã có bản tiếng Anh song

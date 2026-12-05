@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { requireAuth } from '../session.js';
-import { isValidBlobId, blobPath, ensureUserDir, dirSize, deleteBlob } from '../blobStore.js';
+import { isValidBlobId, blobPath, ensureUserDir, dirSize, deleteBlob, listBlobs } from '../blobStore.js';
 import { config } from '../config.js';
 import { rateLimit } from '../rateLimit.js';
 
@@ -99,6 +99,19 @@ router.put('/:blobId', rateLimit({ windowMs: 60_000, max: 40 }), async (req, res
   });
 
   req.pipe(ws);
+});
+
+/**
+ * GET /api/blobs — danh sách blob của tài khoản: id, kích thước, lúc tải lên (giờ server).
+ * Client dùng để dọn blob không còn mục nào trỏ tới (xóa ở máy khác, bản cũ hết hạn…).
+ * Server vốn đã biết hết những con số này — không lộ thêm gì.
+ */
+router.get('/', rateLimit({ windowMs: 60_000, max: 60 }), async (req, res, next) => {
+  try {
+    res.json({ now: Date.now(), blobs: await listBlobs(req.auth.acct) });
+  } catch (e) {
+    next(e);
+  }
 });
 
 router.get('/:blobId', rateLimit({ windowMs: 60_000, max: 120 }), (req, res) => {

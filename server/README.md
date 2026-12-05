@@ -63,10 +63,11 @@ ghi xuống đĩa và không lưu cạnh tài khoản. Đăng nhập về sau kh
 
 ## Kiểm thử
 
-`scripts/test-auth.mjs` chạy 28 bước trên một server thử đang chạy: tạo tài khoản,
+`scripts/test-auth.mjs` chạy 34 bước trên một server thử đang chạy: tạo tài khoản,
 đăng nhập, dùng lại nonce, sai mục đích, sai audience, chữ ký khóa khác, initData giả,
-giới hạn tạo tài khoản, két/file tách theo tài khoản, xóa két cần chữ ký mới, token cũ
-hết hiệu lực sau khi xóa, trên đĩa không có ID Telegram.
+giới hạn tạo tài khoản, ghi két phải nêu `rev` gốc (thiếu → 428, cũ → 409, 2 lần ghi đua
+nhau chỉ 1 lần qua), két/file/danh sách blob tách theo tài khoản, xóa két cần chữ ký mới,
+token cũ hết hiệu lực sau khi xóa, trên đĩa không có ID Telegram.
 
 ```bash
 # server thử: dữ liệu riêng, token thử (không dùng .env thật)
@@ -88,8 +89,9 @@ thử `/api/auth/register` bằng tay.
 | POST | `/api/auth/register` | — | Body `{pub, nonce, sig, initData}` → `{token, accountId, created}`. Tài khoản đã có → coi như đăng nhập (`created: false`). Quá giới hạn → 429 `REGISTRATION_LIMIT`. |
 | POST | `/api/auth/login` | — | Body `{pub, nonce, sig}` → `{token, accountId}`. Chưa có tài khoản → 404 `ACCOUNT_NOT_FOUND`. |
 | GET | `/api/vault` | Bearer | Trả `VaultRecord` đã lưu, hoặc 404 nếu chưa tạo két. |
-| PUT | `/api/vault` | Bearer | Ghi đè toàn bộ `VaultRecord` (client luôn gửi full object). |
+| PUT | `/api/vault` | Bearer | Ghi bản két mới (client luôn gửi full object). Bắt buộc header `X-Ketkin-Base-Rev` = `rev` của bản client dựa vào (0 = chưa có két). Khác `rev` đang lưu → 409 `REV_CONFLICT` kèm `rev` hiện tại (máy khác vừa ghi — client tải về, gộp, ghi lại). Thiếu header → 428. `rev` mới phải lớn hơn gốc. Các lần ghi cùng tài khoản chạy lần lượt. |
 | DELETE | `/api/vault` | Bearer + chữ ký mới | Xóa vault + backup + toàn bộ blob + chính tài khoản. Bắt buộc header `X-Ketkin-Proof: <nonce>.<sig>` (nonce xin với `purpose: delete`, ký bằng khóa của đúng tài khoản). Thiếu/sai → 401 `FRESH_PROOF_REQUIRED`. |
+| GET | `/api/blobs` | Bearer | Danh sách blob của tài khoản `{now, blobs:[{id,size,at}]}` — client dùng để biết cần tải lên gì và dọn blob không còn mục nào trỏ tới (chỉ blob cũ hơn 1 ngày). |
 | PUT | `/api/blobs/:blobId` | Bearer | Ghi ciphertext file (stream thẳng xuống đĩa). **Bất biến**: blobId đã tồn tại → 409 (sửa file = tạo blob mới). |
 | GET | `/api/blobs/:blobId` | Bearer | Stream ciphertext file về. |
 | DELETE | `/api/blobs/:blobId` | Bearer | Xóa mềm: chuyển vào `.trash`, tự dọn sau `BLOB_TRASH_SECONDS` (mặc định 3 ngày). Trash vẫn tính vào quota. |
@@ -148,23 +150,24 @@ header đầy đủ và cách công bố/kiểm tra mã băm mỗi bản build: 
 
 ## Những gì CHƯA làm (nói thật)
 
-- **Chưa nối với frontend**: app đã sinh được khóa đăng nhập và ký thử thách
-  (`src/lib/identity.ts`, `signAuth()` trong `vaultStore.ts`), nhưng `vaultStore.ts` vẫn
-  đọc/ghi `localStorage` + `IndexedDB` tại máy, chưa gọi API này. Nối đồng bộ là bước tiếp theo.
-- **Chưa deploy, chưa test với Telegram thật**: đã chạy `scripts/test-auth.mjs` (28 bước)
-  trên máy local, và đã thử app trên trình duyệt ký thử thách → server chấp nhận. Trước
-  production vẫn cần thử trong Telegram thật.
+- **Chưa deploy, chưa test với Telegram thật**: đã chạy `scripts/test-auth.mjs` (34 bước)
+  trên máy local, và đã thử app (`src/lib/sync.ts`) với 2 "máy" (2 origin trình duyệt) qua
+  server cục bộ: lấy két về máy mới, gộp khi 2 máy cùng sửa, tải file theo yêu cầu, phát
+  hiện bản két bị sửa trên server, xóa tài khoản. Trước production vẫn cần thử trong Telegram
+  thật trên VPS có HTTPS.
 - **HTTPS**: server này tự nó chạy HTTP thuần (`app.listen`), không tự có TLS. Khi
   deploy, đặt sau Nitro/nginx/Caddy/Cloudflare làm TLS termination, và nhớ bật
   `TRUST_PROXY=1` trong `.env` nếu làm vậy.
 
 ## Giới hạn đã biết (chấp nhận được ở quy mô nhỏ, cần biết trước khi scale)
 
-- **Lưu file JSON phẳng cho vault**: PUT là ghi đè toàn bộ (last-write-wins), không
-  khóa/transaction. 2 thiết bị cùng sửa két đồng thời có thể mất thay đổi của bên ghi
-  trước. Vault 1 người dùng 1 lúc thì không sao; nếu cần đa thiết bị sửa đồng thời an
-  toàn, phải thêm optimistic lock hoặc chuyển sang DB có transaction (Postgres/SQLite).
-  Bản bị ghi đè vẫn lấy lại được từ `vault-backups` (theo giờ).
+- **Lưu file JSON phẳng cho vault**: mỗi PUT ghi cả bản két, nhưng phải nêu `rev` gốc
+  (`X-Ketkin-Base-Rev`) nên không đè mù lên thay đổi của máy khác; khóa ghi theo tài khoản
+  nằm trong RAM của **một** tiến trình Node — chạy nhiều tiến trình/máy chủ thì phải chuyển
+  sang DB có transaction (Postgres/SQLite). Bản trước vẫn lấy lại được từ `vault-backups`.
+- **Gộp két nằm ở client**: mục có ở cả hai bản thì giữ bản sửa sau (theo giờ máy); dấu xóa
+  giữ tối đa 5000 dấu gần nhất — máy bỏ không đồng bộ rất lâu có thể làm vài mục đã xóa cũ
+  sống lại. 2 máy sửa CÙNG một mục cùng lúc thì bản sửa sau thắng, không trộn từng chữ.
 - **Server trả bản két cũ (rollback)**: client đã tự phát hiện (từ schema 5) — `rev`
   nằm trong AAD của chỉ mục mã hóa, mỗi máy nhớ rev cao nhất từng thấy. Server không cần
   làm gì thêm, nhưng phải lưu nguyên vẹn `index` + `rev` client gửi lên. Giới hạn: máy

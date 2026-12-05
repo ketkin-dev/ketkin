@@ -108,6 +108,8 @@ export interface VaultFolder {
   createdAt: number;
   /** lần đổi tên gần nhất */
   updatedAt?: number;
+  /** lần sửa gần nhất bất kỳ (đổi tên, chuyển, ghi chú…) — dùng khi gộp két giữa các máy */
+  m?: number;
 }
 
 export interface VaultItem {
@@ -135,6 +137,18 @@ export interface VaultItem {
   prev?: { blobId: string; keyWrap?: Cipher; size: number; parts: number; at: number; thumbId?: string };
   /** thumbnail mã hóa (ảnh / khung đầu video), sinh tại máy lúc upload */
   thumb?: { blobId: string; size: number; w: number; h: number; stored?: number };
+  /** lần sửa gần nhất bất kỳ — dùng khi gộp két giữa các máy (xem VaultFolder.m) */
+  m?: number;
+}
+
+/**
+ * Dấu đã xóa (id thư mục/mục + lúc xóa) — nằm TRONG chỉ mục mã hóa. Gộp két giữa 2 máy
+ * mà không có dấu này thì mục đã xóa ở máy này sẽ "sống lại" từ bản của máy kia.
+ * Giữ tối đa GONE_MAX dấu gần nhất.
+ */
+export interface Tombstone {
+  id: string;
+  at: number;
 }
 
 export interface VaultRecord {
@@ -158,6 +172,8 @@ export interface VaultRecord {
   createdAt: number;
   folders: VaultFolder[];
   items: VaultItem[];
+  /** chỉ có khi chỉ mục đang mở; nằm trong khối mã hóa, không bao giờ ở phần đầu */
+  gone?: Tombstone[];
 }
 
 /**
@@ -166,7 +182,7 @@ export interface VaultRecord {
  * nằm trong MỘT khối mã hóa `index`. Ngoài khối đó chỉ còn phần đầu để mở két.
  * `rev` tăng sau mỗi lần ghi và nằm trong AAD của `index`.
  */
-interface StoredVault extends Omit<VaultRecord, 'folders' | 'items'> {
+export interface StoredVault extends Omit<VaultRecord, 'folders' | 'items' | 'gone'> {
   index: Cipher;
   rev: number;
 }
@@ -174,6 +190,7 @@ interface StoredVault extends Omit<VaultRecord, 'folders' | 'items'> {
 interface VaultIndex {
   folders: VaultFolder[];
   items: VaultItem[];
+  gone?: Tombstone[];
 }
 
 export interface FileMeta {
@@ -615,7 +632,7 @@ export function lock(): void {
   dekKey = null;
   pendingDekRaw = null;
   setAuthSecret(null);
-  indexCache = null;
+  setIndex(null);
   indexRev = 0;
 }
 
@@ -627,6 +644,145 @@ let indexCache: VaultIndex | null = null;
 let indexRev = 0;
 /** Ghi két lần lượt — 2 thao tác cùng lúc không được cấp trùng số phiên bản. */
 let saveChain: Promise<void> = Promise.resolve();
+
+/**
+ * Thế hệ của chỉ mục trong RAM — tăng mỗi lần indexCache đổi. loadVault() đánh dấu bản
+ * trả ra bằng thế hệ lúc đọc; saveVault() nhận lại bản đã cũ (trong lúc mã hóa file lớn,
+ * máy khác gộp vào / thao tác khác ghi trước) thì chỉ áp ĐÚNG những gì người gọi đã đổi
+ * so với bản nó đọc lên bản mới nhất, thay vì đè mất thay đổi kia.
+ */
+let indexGen = 0;
+const GEN = Symbol('ketkin.indexGen');
+/** chỉ mục theo thế hệ — để biết người gọi đã đổi gì (giữ vài chục bản gần nhất) */
+const snapshots = new Map<number, VaultIndex>();
+const SNAPSHOT_KEEP = 30;
+
+function setIndex(idx: VaultIndex | null): void {
+  indexCache = idx;
+  indexGen++;
+  if (!idx) {
+    snapshots.clear();
+    return;
+  }
+  snapshots.set(indexGen, idx);
+  for (const g of snapshots.keys()) if (g <= indexGen - SNAPSHOT_KEEP) snapshots.delete(g);
+}
+
+function genOf(v: VaultRecord): number | undefined {
+  return (v as unknown as Record<symbol, number | undefined>)[GEN];
+}
+
+function stampGen(v: VaultRecord): VaultRecord {
+  Object.defineProperty(v, GEN, { value: indexGen, enumerable: true, configurable: true, writable: true });
+  return v;
+}
+
+/* ---- gộp chỉ mục (giữa 2 máy, hoặc thao tác dựa trên bản cũ) ---- */
+
+const GONE_MAX = 5000;
+type Entry = VaultFolder | VaultItem;
+/** nội dung để so "có đổi không" — bỏ nhãn m */
+const sigOf = (x: Entry) => JSON.stringify({ ...x, m: undefined });
+const stampOf = (x: Entry) => x.m ?? x.updatedAt ?? x.createdAt ?? 0;
+
+/** Áp dấu xóa, đưa mục/thư mục mồ côi ra gốc, bẻ vòng lặp thư mục, cắt bớt dấu xóa cũ. */
+function normalizeIndex(idx: VaultIndex): VaultIndex {
+  const goneAt = new Map<string, number>();
+  for (const g of idx.gone ?? []) goneAt.set(g.id, Math.max(goneAt.get(g.id) ?? 0, g.at));
+  const folders = idx.folders.filter((x) => !goneAt.has(x.id));
+  const items = idx.items.filter((x) => !goneAt.has(x.id));
+  const byId = new Map(folders.map((x) => [x.id, x]));
+  for (const x of folders) if (x.parentId && !byId.has(x.parentId)) x.parentId = null;
+  // 2 máy cùng lúc chuyển A vào B và B vào A → vòng lặp: đưa thư mục gặp vòng ra gốc
+  for (const x of folders) {
+    const seen = new Set<string>([x.id]);
+    let p = x.parentId;
+    while (p) {
+      if (seen.has(p)) {
+        x.parentId = null;
+        break;
+      }
+      seen.add(p);
+      p = byId.get(p)?.parentId ?? null;
+    }
+  }
+  for (const x of items) if (x.parentId && !byId.has(x.parentId)) x.parentId = null;
+  const gone = [...goneAt].map(([id, at]) => ({ id, at })).sort((a, b) => b.at - a.at).slice(0, GONE_MAX);
+  return { folders, items, gone };
+}
+
+/** Gộp 2 bản (cả 2 đều có thể đã đổi): giữ mọi mục; mục có ở cả 2 thì lấy bản sửa sau. */
+function mergeIndex(a: VaultIndex, b: VaultIndex): VaultIndex {
+  const pick = <T extends Entry>(xs: T[], ys: T[]): T[] => {
+    const out = new Map<string, T>();
+    for (const x of xs) out.set(x.id, x);
+    for (const y of ys) {
+      const x = out.get(y.id);
+      if (!x || stampOf(y) > stampOf(x)) out.set(y.id, y);
+    }
+    return [...out.values()];
+  };
+  return normalizeIndex(
+    structuredClone({
+      folders: pick(a.folders, b.folders),
+      items: pick(a.items, b.items),
+      gone: [...(a.gone ?? []), ...(b.gone ?? [])],
+    })
+  );
+}
+
+/** Người gọi đọc `base`, sửa thành `mine`; trong lúc đó chỉ mục đã thành `cur` → áp phần mình đổi lên `cur`. */
+function rebaseIndex(base: VaultIndex, mine: VaultIndex, cur: VaultIndex): VaultIndex {
+  const apply = <T extends Entry>(b: T[], m: T[], c: T[]): T[] => {
+    const baseById = new Map(b.map((x) => [x.id, x]));
+    const mineIds = new Set(m.map((x) => x.id));
+    const out = new Map(c.map((x) => [x.id, x]));
+    for (const x of m) {
+      const was = baseById.get(x.id);
+      if (!was || sigOf(was) !== sigOf(x)) out.set(x.id, x);
+    }
+    for (const x of b) if (!mineIds.has(x.id)) out.delete(x.id);
+    return [...out.values()];
+  };
+  return normalizeIndex(
+    structuredClone({
+      folders: apply(base.folders, mine.folders, cur.folders),
+      items: apply(base.items, mine.items, cur.items),
+      gone: [...(cur.gone ?? []), ...(mine.gone ?? [])],
+    })
+  );
+}
+
+/** Đóng nhãn m cho thư mục/mục mới hoặc vừa đổi so với `prev`. */
+function stampChanges(next: VaultIndex, prev: VaultIndex | null): void {
+  const now = Date.now();
+  const before = new Map<string, string>();
+  for (const x of [...(prev?.folders ?? []), ...(prev?.items ?? [])]) before.set(x.id, sigOf(x));
+  for (const x of [...next.folders, ...next.items]) {
+    if (before.get(x.id) !== sigOf(x)) x.m = now;
+  }
+}
+
+/** Ghi dấu xóa vào bản đang sửa (gọi trước saveVault). */
+function markGone(meta: VaultRecord, ids: string[]): void {
+  const at = Date.now();
+  meta.gone = [...(meta.gone ?? []), ...ids.map((id) => ({ id, at }))];
+}
+
+/** id mọi blob mà chỉ mục đang trỏ tới (file, thumbnail, bản cũ giữ 24h). */
+function blobIdsOf(idx: VaultIndex | null): Set<string> {
+  const out = new Set<string>();
+  for (const it of idx?.items ?? []) {
+    if (it.type !== 'file') continue;
+    out.add(it.blobId ?? it.id);
+    if (it.thumb) out.add(it.thumb.blobId);
+    if (it.prev) {
+      out.add(it.prev.blobId);
+      out.add(it.prev.thumbId ?? `${it.prev.blobId}.t`);
+    }
+  }
+  return out;
+}
 
 /**
  * Mốc phiên bản cao nhất MÁY NÀY từng thấy cho két (lưu riêng trên máy, không đồng bộ).
@@ -686,6 +842,7 @@ function headerOf(d: DiskVault): Omit<VaultRecord, 'folders' | 'items'> {
   delete h.rev;
   delete h.folders;
   delete h.items;
+  delete h.gone;
   return h as Omit<VaultRecord, 'folders' | 'items'>;
 }
 
@@ -708,7 +865,7 @@ export function loadVault(): VaultRecord | null {
     return { ...headerOf(d), ...legacyIndexOf(d as VaultRecord) };
   }
   const idx = indexCache ? structuredClone(indexCache) : { folders: [], items: [] };
-  return { ...headerOf(d), ...idx };
+  return stampGen({ ...headerOf(d), ...idx });
 }
 
 /** Ghi két. Có chỉ mục đang mở thì mã hóa lại nguyên khối với số phiên bản mới. */
@@ -718,8 +875,8 @@ export function saveVault(v: VaultRecord): Promise<void> {
   return run;
 }
 
-async function writeVault(v: VaultRecord): Promise<void> {
-  const { folders, items, ...header } = v;
+async function writeVault(v: VaultRecord, opts: { stamp?: boolean } = {}): Promise<void> {
+  const { folders, items, gone, ...header } = v;
   const disk = readDisk();
   if (!indexCache || !dekKey) {
     // chưa mở chỉ mục (đang trong lúc mở két / nâng cấp lớp bọc): chỉ đổi phần đầu
@@ -731,13 +888,29 @@ async function writeVault(v: VaultRecord): Promise<void> {
     }
     return;
   }
+  let next: VaultIndex = structuredClone({ folders, items, gone: gone ?? [] });
+  const g = genOf(v);
+  if (g !== undefined && g !== indexGen) {
+    // người gọi sửa trên bản đã cũ → chỉ áp phần nó đổi lên bản mới nhất
+    const base = snapshots.get(g);
+    next = base ? rebaseIndex(base, next, indexCache) : mergeIndex(indexCache, next);
+  }
+  if (opts.stamp !== false) stampChanges(next, indexCache);
+  next = normalizeIndex(next);
   const rev = indexRev + 1;
-  const index = await seal(dekKey, padJson(JSON.stringify({ folders, items })), indexAad(v.vaultId, rev));
+  const index = await seal(dekKey, padJson(JSON.stringify(next)), indexAad(v.vaultId, rev));
   const out: StoredVault = { ...header, schema: Math.max(header.schema ?? 0, 5), index, rev };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
-  indexCache = structuredClone({ folders, items });
+  setIndex(next);
   indexRev = rev;
   bumpSeenRev(v.vaultId, rev);
+  // người gọi giữ đúng bản vừa ghi (có cả phần gộp vào) để dùng tiếp / hiện lên
+  const view = structuredClone(next);
+  v.folders = view.folders;
+  v.items = view.items;
+  v.gone = view.gone;
+  stampGen(v);
+  onSaved?.();
 }
 
 /**
@@ -756,9 +929,9 @@ export async function openIndex(opts: { acceptRollback?: boolean } = {}): Promis
   if (!d.index) {
     // máy này từng thấy bản mã hóa nguyên khối mà giờ lại là dạng cũ → bị hạ cấp
     if (seen > 0 && !opts.acceptRollback) throw new VaultRollbackError(0, seen);
-    indexCache = legacyIndexOf(d as VaultRecord);
+    setIndex(legacyIndexOf(d as VaultRecord));
     indexRev = seen;
-    await saveVault({ ...headerOf(d), ...indexCache });
+    await saveVault({ ...headerOf(d), ...structuredClone(indexCache!) });
     return;
   }
 
@@ -774,7 +947,7 @@ export async function openIndex(opts: { acceptRollback?: boolean } = {}): Promis
   }
   if (d.rev < seen && !opts.acceptRollback) throw new VaultRollbackError(d.rev, seen);
 
-  indexCache = idx;
+  setIndex(idx);
   indexRev = Math.max(d.rev, seen);
   if (d.rev < seen) {
     // người dùng chấp nhận bản cũ → ghi lại với số phiên bản mới để lần sau không báo nữa
@@ -782,6 +955,160 @@ export async function openIndex(opts: { acceptRollback?: boolean } = {}): Promis
   } else {
     bumpSeenRev(d.vaultId, d.rev);
   }
+}
+
+/* ------------------------------ đồng bộ ------------------------------ */
+/*
+ * lib/sync.ts lo mạng; ở đây chỉ có phần cần DEK / chỉ mục. Server chỉ nhận đúng bản
+ * két trên đĩa (localSyncRecord) và blob đã mã hóa — không bao giờ có DEK, mật khẩu, 12 từ.
+ */
+
+/** Gọi sau mỗi lần ghi chỉ mục (lib/sync.ts đặt để biết cần đẩy lên). */
+let onSaved: (() => void) | null = null;
+export function setOnSaved(fn: (() => void) | null): void {
+  onSaved = fn;
+}
+
+/** rev của bản két mà máy này biết chắc đang nằm trên server (0 = chưa đồng bộ lần nào). */
+const syncedRevKey = (vaultId: string) => `ketkin.sync.rev.${vaultId}`;
+export function syncedRev(vaultId: string): number {
+  const n = Number(localStorage.getItem(syncedRevKey(vaultId)));
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+export function setSyncedRev(vaultId: string, rev: number): void {
+  localStorage.setItem(syncedRevKey(vaultId), String(rev));
+}
+
+/** Két trên server thuộc két khác (vaultId khác) — không gộp. */
+export class VaultMismatchError extends Error {
+  constructor() {
+    super(tr('Két trên server không phải két này.', 'The vault on the server is not this vault.'));
+    this.name = 'VaultMismatchError';
+  }
+}
+
+/** Bỏ các field mật khẩu cũ (nếu két rất cũ còn sót) — lớp bọc mật khẩu KHÔNG bao giờ lên server. */
+function forServer(d: StoredVault): StoredVault {
+  const out = { ...d } as StoredVault & Partial<VaultRecord>;
+  delete out.salt;
+  delete out.wrapPw;
+  delete out.pwKdf;
+  delete out.folders;
+  delete out.items;
+  delete out.gone;
+  return out;
+}
+
+/** Bản két gửi lên server: đúng bản trên đĩa (chỉ mục đã mã hóa nguyên khối). null = chưa có / dạng cũ. */
+export function localSyncRecord(): StoredVault | null {
+  const d = readDisk();
+  if (!d?.index || !Number.isSafeInteger(d.rev)) return null;
+  return forServer(d as StoredVault);
+}
+
+function asStoredVault(x: unknown): StoredVault {
+  const r = x as Partial<StoredVault> | null;
+  if (
+    !r ||
+    typeof r !== 'object' ||
+    typeof r.vaultId !== 'string' ||
+    !r.wrapSeed ||
+    typeof r.wrapSeed !== 'object' ||
+    !r.index ||
+    typeof r.index !== 'object' ||
+    typeof r.index.ct !== 'string' ||
+    typeof r.index.iv !== 'string' ||
+    !Number.isSafeInteger(r.rev) ||
+    (r.rev as number) < 1
+  ) {
+    throw new VaultTamperedError();
+  }
+  return r as StoredVault;
+}
+
+/** Máy mới (chưa có két): lấy két từ server về đĩa, sau đó mở bằng 12 từ như thường. */
+export function importRemoteVault(remote: unknown): VaultRecord {
+  if (readDisk()) throw new Error(tr('máy này đã có két', 'this device already has a vault'));
+  const r = forServer(asStoredVault(remote));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(r));
+  setSyncedRev(r.vaultId, r.rev);
+  return loadVault()!;
+}
+
+/** id blob chỉ mục đang trỏ tới — để tải lên / dọn rác trên server. */
+export function referencedBlobIds(): string[] {
+  return [...blobIdsOf(indexCache)];
+}
+
+/** Ciphertext blob trên máy (để tải lên). */
+export function readLocalBlob(id: string): Promise<StoredBlob | undefined> {
+  return idbGet(id);
+}
+
+/** Nguồn blob từ server: máy này chưa có file (thêm từ máy khác) thì tải về khi mở. */
+let remoteBlobSource: ((id: string) => Promise<StoredBlob | undefined>) | null = null;
+export function setRemoteBlobSource(fn: ((id: string) => Promise<StoredBlob | undefined>) | null): void {
+  remoteBlobSource = fn;
+}
+
+/** Đọc blob: có trên máy thì dùng, chưa có thì tải từ server (đã mã hóa) rồi cất lại trên máy. */
+async function getBlob(id: string): Promise<StoredBlob | undefined> {
+  const local = await idbGet(id);
+  if (local || !remoteBlobSource) return local;
+  const remote = await remoteBlobSource(id);
+  if (remote) await idbPut(id, remote);
+  return remote;
+}
+
+/**
+ * Gộp bản két từ server vào máy này (cần két đang mở). Kiểm tra: cùng vaultId, chỉ mục
+ * giải mã được với AAD(vaultId, rev) — server sửa/ghép bậy là VaultTamperedError.
+ *  - máy này không có thay đổi chưa đẩy và bản server mới hơn → lấy đúng bản server
+ *  - còn lại → gộp 2 bản trên máy (không mất mục nào; dấu xóa được tôn trọng) rồi ghi rev mới
+ * Phần đầu két (lớp bọc seed) luôn giữ bản của máy này.
+ */
+export function integrateRemote(remote: unknown): Promise<'adopted' | 'merged'> {
+  const run = saveChain.then(async () => {
+    if (!dekKey || !indexCache) throw new Error(tr('két đang khóa', 'the vault is locked'));
+    const r = asStoredVault(remote);
+    const d = readDisk();
+    if (!d?.index) throw new Error(tr('chưa có két', 'no vault yet'));
+    if (r.vaultId !== d.vaultId) throw new VaultMismatchError();
+    let theirs: VaultIndex;
+    try {
+      const pt = await gcmDecryptRaw(dekKey, r.index.ct, r.index.iv, indexAad(r.vaultId, r.rev));
+      theirs = JSON.parse(dec.decode(pt)) as VaultIndex;
+      if (!Array.isArray(theirs.folders) || !Array.isArray(theirs.items)) throw new Error('index');
+    } catch {
+      throw new VaultTamperedError();
+    }
+    const before = blobIdsOf(indexCache);
+    const localDirty = d.rev !== syncedRev(d.vaultId);
+    let result: 'adopted' | 'merged';
+    if (!localDirty && r.rev > indexRev) {
+      const out: StoredVault = { ...forServer(d as StoredVault), index: r.index, rev: r.rev };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+      setIndex(normalizeIndex(theirs));
+      indexRev = r.rev;
+      bumpSeenRev(d.vaultId, r.rev);
+      setSyncedRev(d.vaultId, r.rev);
+      result = 'adopted';
+    } else {
+      const merged = mergeIndex(indexCache, theirs);
+      indexRev = Math.max(indexRev, r.rev);
+      await writeVault({ ...headerOf(d), ...merged }, { stamp: false });
+      result = 'merged';
+    }
+    // file đã xóa ở máy khác: bỏ luôn ciphertext trên máy này (chỉ những blob vừa hết được trỏ tới)
+    const after = blobIdsOf(indexCache);
+    for (const id of before) if (!after.has(id)) await idbDel(id).catch(() => undefined);
+    return result;
+  });
+  saveChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
 }
 
 /** Đúng những gì "server" nhìn thấy — không có plaintext, không có khóa. */
@@ -917,7 +1244,7 @@ export async function createVault(password: string, seed: string): Promise<Vault
 
   dekKey = key;
   setAuthSecret(auth);
-  indexCache = { folders: [], items: [] };
+  setIndex({ folders: [], items: [], gone: [] });
   indexRev = 0;
   await saveVault(record);
   return record;
@@ -1293,6 +1620,7 @@ export async function deleteFolder(id: string): Promise<VaultRecord> {
   }
   meta.items = meta.items.filter((i) => !(i.parentId && folderIds.includes(i.parentId)));
   meta.folders = meta.folders.filter((f) => !folderIds.includes(f.id));
+  markGone(meta, [...folderIds, ...doomed.map((i) => i.id)]);
   await saveVault(meta);
   return meta;
 }
@@ -1346,6 +1674,7 @@ export async function deleteItem(id: string): Promise<VaultRecord> {
     if (target.prev) await delPrev(target.prev);
   }
   meta.items = meta.items.filter((i) => i.id !== id);
+  markGone(meta, [id]);
   await saveVault(meta);
   return meta;
 }
@@ -1497,7 +1826,7 @@ export async function readFileMeta(item: VaultItem): Promise<FileMeta> {
 export async function decryptThumb(item: VaultItem): Promise<Blob | null> {
   if (!dekKey || !item.thumb) return null;
   const thumbId = item.thumb.blobId;
-  const stored = await idbGet(thumbId);
+  const stored = await getBlob(thumbId).catch(() => undefined);
   if (!stored) return null;
   const key = await fileKeyOf(item);
   const out: BlobPart[] = [];
@@ -1517,7 +1846,7 @@ export async function decryptFile(
   const meta = await readFileMeta(item);
   const key = await fileKeyOf(item);
   const blobId = item.blobId ?? item.id;
-  const stored = await idbGet(blobId);
+  const stored = await getBlob(blobId);
   if (!stored) throw new Error(tr('không tìm thấy dữ liệu file', 'file data not found'));
   const name = dec.decode(await open(dekKey, item.title, itemAad(item, 'title')));
   const out = await openChunks(key, blobId, stored, meta.parts, onProgress);
@@ -1625,12 +1954,15 @@ export async function decryptAll(): Promise<{ title: string; type: ItemType; bod
 
 export function resetVault(): void {
   const d = readDisk();
-  if (d) localStorage.removeItem(seenRevKey(d.vaultId));
+  if (d) {
+    localStorage.removeItem(seenRevKey(d.vaultId));
+    localStorage.removeItem(syncedRevKey(d.vaultId));
+  }
   localStorage.removeItem(STORAGE_KEY);
   dekKey = null;
   pendingDekRaw = null;
   setAuthSecret(null);
-  indexCache = null;
+  setIndex(null);
   indexRev = 0;
   // xóa luôn ciphertext file + DeviceTrust (cùng 1 DB) trong máy
   try {

@@ -1,7 +1,7 @@
 import express from 'express';
 import { requireAuth, requireFreshProof } from '../session.js';
 import { deleteAccount } from '../identity.js';
-import { getVault, putVault, deleteVault } from '../store.js';
+import { getVault, putVault, deleteVault, withAccountLock, revOf } from '../store.js';
 import { deleteAllBlobsFor } from '../blobStore.js';
 import { rateLimit } from '../rateLimit.js';
 
@@ -23,8 +23,13 @@ router.get('/', rateLimit({ windowMs: 60_000, max: 60 }), async (req, res, next)
  * Ghi đè toàn bộ vault record (client gửi đúng object nó đã mã hóa: saltSeed, wrapSeed,
  * kdf, và từ schema 5 là `index` — khối mã hóa chứa cả cây thư mục + danh sách mục — cùng
  * `rev` mà client dùng để phát hiện rollback). Server KHÔNG đọc/hiểu nội dung,
- * chỉ kiểm tra đây có đúng là object JSON không rồi lưu nguyên vẹn. Bản trước đó
- * được giữ lại làm sao lưu (xem store.backupCurrent).
+ * chỉ kiểm tra hình dạng rồi lưu nguyên vẹn. Bản trước đó được giữ lại làm sao lưu
+ * (xem store.backupCurrent).
+ *
+ * Header X-Ketkin-Base-Rev = rev của bản két client dựa vào khi sửa (0 = chưa có két
+ * trên server). Khác rev đang lưu → 409 REV_CONFLICT kèm rev hiện tại: thiết bị khác
+ * vừa ghi, client phải tải về gộp rồi ghi lại — không bao giờ đè mù lên thay đổi của
+ * thiết bị khác. `rev` mới phải lớn hơn base.
  * Rate-limit đặt TRƯỚC express.json: bị chặn thì khỏi tốn công đọc 16MB body.
  */
 router.put('/', rateLimit({ windowMs: 60_000, max: 30 }), express.json({ limit: '16mb' }), async (req, res, next) => {
@@ -33,8 +38,21 @@ router.put('/', rateLimit({ windowMs: 60_000, max: 30 }), express.json({ limit: 
     if (!record || typeof record !== 'object' || Array.isArray(record)) {
       return res.status(400).json({ error: 'body phai la object' });
     }
-    await putVault(req.auth.acct, record);
-    res.json({ ok: true });
+    const baseRaw = req.get('X-Ketkin-Base-Rev');
+    const base = baseRaw !== undefined && /^\d{1,15}$/.test(baseRaw) ? Number(baseRaw) : NaN;
+    if (!Number.isSafeInteger(base)) {
+      return res.status(428).json({ error: 'thieu X-Ketkin-Base-Rev', code: 'BASE_REV_REQUIRED' });
+    }
+    if (!Number.isSafeInteger(record.rev) || record.rev <= base || !record.index || typeof record.index !== 'object') {
+      return res.status(400).json({ error: 'rev hoac index khong hop le' });
+    }
+    const out = await withAccountLock(req.auth.acct, async () => {
+      const current = revOf(await getVault(req.auth.acct));
+      if (current !== base) return { status: 409, body: { error: 'ket da doi tren server', code: 'REV_CONFLICT', rev: current } };
+      await putVault(req.auth.acct, record);
+      return { status: 200, body: { ok: true, rev: record.rev } };
+    });
+    res.status(out.status).json(out.body);
   } catch (e) {
     next(e);
   }
@@ -46,9 +64,11 @@ router.put('/', rateLimit({ windowMs: 60_000, max: 30 }), express.json({ limit: 
  */
 router.delete('/', rateLimit({ windowMs: 60_000, max: 10 }), requireFreshProof, async (req, res, next) => {
   try {
-    await deleteVault(req.auth.acct);
-    await deleteAllBlobsFor(req.auth.acct);
-    await deleteAccount(req.auth.acct);
+    await withAccountLock(req.auth.acct, async () => {
+      await deleteVault(req.auth.acct);
+      await deleteAllBlobsFor(req.auth.acct);
+      await deleteAccount(req.auth.acct);
+    });
     res.json({ ok: true });
   } catch (e) {
     next(e);

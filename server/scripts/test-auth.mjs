@@ -139,7 +139,21 @@ check('quá 3 tài khoản/ngày cho 1 người Telegram → 429', r.status === 
 // --- két và file theo tài khoản ---
 const vault = { schema: 5, vaultId: 'v-test', index: { ct: 'AAAA', iv: 'BBBB', a: 1 }, rev: 1 };
 r = await api('PUT', '/api/vault', { token: tokenA, body: vault });
+check('ghi két không nêu phiên bản gốc → 428', r.status === 428 && r.json?.code === 'BASE_REV_REQUIRED');
+r = await api('PUT', '/api/vault', { token: tokenA, body: vault, headers: { 'X-Ketkin-Base-Rev': '0' } });
 check('A ghi két', r.status === 200);
+r = await api('PUT', '/api/vault', { token: tokenA, body: { ...vault, rev: 2 }, headers: { 'X-Ketkin-Base-Rev': '0' } });
+check('ghi dựa trên bản cũ (máy khác đã ghi) → 409 kèm rev hiện tại', r.status === 409 && r.json?.code === 'REV_CONFLICT' && r.json?.rev === 1);
+r = await api('PUT', '/api/vault', { token: tokenA, body: { ...vault, rev: 1 }, headers: { 'X-Ketkin-Base-Rev': '1' } });
+check('rev mới không lớn hơn gốc → 400', r.status === 400);
+{
+  // 2 máy cùng dựa trên rev 1 gửi cùng lúc: đúng 1 bản qua, bản kia 409
+  const [x, y] = await Promise.all([
+    api('PUT', '/api/vault', { token: tokenA, body: { ...vault, rev: 2, who: 'x' }, headers: { 'X-Ketkin-Base-Rev': '1' } }),
+    api('PUT', '/api/vault', { token: tokenA, body: { ...vault, rev: 2, who: 'y' }, headers: { 'X-Ketkin-Base-Rev': '1' } }),
+  ]);
+  check('2 lần ghi đua nhau: đúng 1 lần qua', [x.status, y.status].sort().join() === '200,409');
+}
 r = await api('GET', '/api/vault', { token: tokenA });
 check('A đọc lại đúng két', r.status === 200 && r.json?.vaultId === 'v-test');
 r = await api('GET', '/api/vault', { token: tokenB });
@@ -148,6 +162,10 @@ r = await api('PUT', '/api/blobs/blobtest.v1', { token: tokenA, raw: crypto.rand
 check('A tải lên blob', r.status === 200);
 r = await api('GET', '/api/blobs/blobtest.v1', { token: tokenB });
 check('B không đọc được blob của A', r.status === 404);
+r = await api('GET', '/api/blobs', { token: tokenA });
+check('A liệt kê blob của mình', r.status === 200 && r.json?.blobs?.length === 1 && r.json.blobs[0].id === 'blobtest.v1' && r.json.blobs[0].size === 1000);
+r = await api('GET', '/api/blobs', { token: tokenB });
+check('B không thấy blob của A trong danh sách', r.status === 200 && r.json?.blobs?.length === 0);
 r = await api('GET', '/api/vault', { token: tokenA.slice(0, -2) + 'xx' });
 check('token sửa chữ ký → 401', r.status === 401);
 

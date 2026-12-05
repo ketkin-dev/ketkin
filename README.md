@@ -25,7 +25,16 @@ npm run preview     # xem thử bản build
 
 Bản chất là site tĩnh: upload nội dung `dist/` lên bất kỳ static host nào
 (nginx, Netlify, Vercel, Cloudflare Pages, S3, GitHub Pages...).
-Không cần server, không cần database, không cần biến môi trường.
+
+- **Không nối server** (mặc định): không cần server, database hay biến môi trường — két
+  chỉ nằm trên máy người dùng.
+- **Nối server đồng bộ** (`server/`): build với `VITE_API_ORIGIN`, ví dụ
+  `$env:VITE_API_ORIGIN = "https://api.example.org"; npm run build`. Giá trị phải là gốc
+  (`https://host[:port]`, không đường dẫn) — sai dạng thì build dừng. Domain này được
+  thêm vào `connect-src` của CSP (và chỉ domain này), nên bản build nối server có root
+  hash khác bản không nối: công bố đúng root của bản mình triển khai (RELEASE.md).
+  Thử trên máy: tạo file `.env.development.local` (đã bị `.gitignore`) với
+  `VITE_API_ORIGIN=http://127.0.0.1:8799` rồi `npm run dev`.
 
 Lưu ý bắt buộc: site phải chạy trên **https** (hoặc localhost). WebCrypto
 (`crypto.subtle`) không hoạt động trên `http://` với tên miền thật.
@@ -59,7 +68,8 @@ verify/                 trang kiểm tra mã băm độc lập (không nằm tro
 tests/                  script kiểm thử tự động (puppeteer)
 STATUS.md               nhật ký từng bản và những gì đã kiểm chứng
 server/                 backend Node riêng: đăng nhập bằng chữ ký khóa sinh từ 12 từ + lưu
-                        vault/blob theo mã tài khoản (xem server/README.md) — CHƯA nối với frontend
+                        vault/blob đã mã hóa theo mã tài khoản (xem server/README.md)
+src/lib/sync.ts         đồng bộ với server (chỉ bật khi build có VITE_API_ORIGIN)
 ```
 
 ## Dữ liệu nằm ở đâu
@@ -67,19 +77,38 @@ server/                 backend Node riêng: đăng nhập bằng chữ ký khó
 - Metadata (cây thư mục, tiêu đề, nội dung ghi chú/tài khoản, `wrapSeed`): **localStorage**, đã mã hóa.
 - File và thumbnail: **IndexedDB**, mã hóa từng khối 2MB, mỗi file một khóa riêng.
 - `wrapPw` (mật khẩu bọc DEK): **IndexedDB riêng** (`DeviceTrust`) — khác hẳn vị trí
-  `wrapSeed`, cố tình không đi theo nếu sau này đồng bộ `localStorage` lên server.
+  `wrapSeed`, không bao giờ được đồng bộ lên server.
 - Khóa két (DEK): chỉ nằm trong RAM khi két đang mở. Khóa két / đóng tab / tự khóa là mất.
 
 Vì vậy **gói zip này không chứa dữ liệu két của bạn** — dữ liệu nằm trong trình duyệt
-trên máy bạn. Muốn mang dữ liệu sang máy khác: mở két → nút **Xuất** → chọn mục → tải về.
-Không có đồng bộ nhiều máy; cũng không có cách khôi phục nếu mất cả mật khẩu và 12 từ seed.
+trên máy bạn.
+
+### Đồng bộ nhiều máy (khi build có `VITE_API_ORIGIN`)
+
+- Gửi lên server **đúng bản trên đĩa**: phần đầu để mở bằng 12 từ (`wrapSeed`, salt, tham
+  số Argon2id) + chỉ mục mã hóa nguyên khối + `rev`; và ciphertext từng file/thumbnail.
+  Không bao giờ gửi: DEK, mật khẩu, `wrapPw`, 12 từ, bí mật đăng nhập.
+- Máy mới: **Tôi đã có két** → nhập 12 từ → app đăng nhập bằng khóa sinh từ 12 từ, tải két
+  về, mở bằng 12 từ rồi hỏi đặt mật khẩu riêng cho máy đó. File chỉ tải về (vẫn mã hóa)
+  khi mở tới.
+- Hai máy cùng sửa: mỗi lần ghi nêu `rev` gốc; máy khác đã ghi trước thì server trả 409,
+  app tải bản mới, **gộp trên máy** (server không đọc được nên không gộp hộ) rồi ghi lại.
+  Mục có ở cả hai bản → giữ bản sửa sau; mục đã xóa có "dấu xóa" trong chỉ mục mã hóa nên
+  không sống lại; thư mục cha bị xóa ở máy kia → mục con ra gốc thay vì mất.
+- Bản trên server không giải mã được với đúng `vaultId`/`rev` (bị sửa) → app báo lỗi,
+  **không gộp, không ghi đè**.
+- Xóa tài khoản (Cài đặt → Vùng nguy hiểm): xóa trên server trước bằng chữ ký mới, lỗi thì
+  không xóa gì. Máy khác còn bản sao thì giữ bản đó nhưng **không tự tạo lại tài khoản**.
+- Tài khoản mới phải tạo lần đầu từ trong Telegram (chống tài khoản rác); két vẫn dùng
+  bình thường trên máy khi chưa có tài khoản.
+- Không có cách khôi phục nếu mất cả mật khẩu và 12 từ seed — kể cả khi có server.
 
 ## Bảo mật (đọc trước khi dùng thật)
 
 - DEK 32 byte ngẫu nhiên cho mỗi két, được bọc 2 lần bằng Argon2id (t=2 m=19MB p=1), mỗi
   lần salt riêng:
   - Bọc bằng **seed phrase** chuẩn BIP39 (12/24 từ, bộ 2048 từ `@scure/bip39`, có checksum
-    chống gõ sai) → `wrapSeed`. Đây là thứ (sau này) đồng bộ lên server.
+    chống gõ sai) → `wrapSeed`. Đây là thứ được đồng bộ lên server.
   - Bọc bằng **mật khẩu** → `wrapPw`, nhưng lưu **riêng theo từng máy** (IndexedDB,
     `DeviceTrust`), **không bao giờ** nằm trong dữ liệu đồng bộ. Máy chưa từng "kích hoạt"
     (chưa đặt mật khẩu trên máy đó) thì mật khẩu không mở được — phải dùng seed trước.
@@ -91,9 +120,9 @@ Không có đồng bộ nhiều máy; cũng không có cách khôi phục nếu 
 - Đăng nhập server: tài khoản là khóa công khai Ed25519 sinh từ 12 từ (`src/lib/identity.ts`),
   đăng nhập bằng cách ký thử thách. Server không lưu ID Telegram; Telegram chỉ dùng để chống
   tạo tài khoản rác. Khóa đăng nhập tách khỏi khóa mở két. Chi tiết: `server/README.md`.
-- Đây là bản demo/prototype: app chưa đồng bộ nhiều máy thật (có `server/` nhưng chưa nối
-  `vaultStore.ts` vào). Trước khi mở cho người dùng thật: nối `vaultStore.ts` với `server/` để
-  đồng bộ đúng phần `VaultRecord` (không có `wrapPw`), rồi thử trong Telegram thật.
+- Đồng bộ server đã nối và thử trên máy (2 "máy" = 2 origin trình duyệt, server cục bộ) —
+  chưa chạy trên VPS thật và chưa thử trong Telegram thật. Đó là bước trước khi mở cho
+  người dùng thật.
 - **Tương thích ngược**: két tạo bằng các bản trước (PBKDF2/wordlist cũ, hoặc `wrapPw` còn
   kẹt chung trong record) vẫn mở được bình thường bằng đúng mật khẩu/seed cũ — mở xong tự
   nâng cấp/dời chỗ ngầm, không cần làm gì, không mất dữ liệu.

@@ -115,8 +115,11 @@ Ví dụ dạng file `_headers` (Cloudflare Pages / Netlify; host khác cấu h�
 
 ### Khi nối API
 
-- `vite.config.ts` → thêm domain API vào `connect-src` của CSP (ví dụ
-  `connect-src 'self' https://api.ketkin.example`). Đây là thay đổi mã nguồn → ra root mới → công bố lại.
+- Build với `VITE_API_ORIGIN=https://api.ketkin.example`: `vite.config.ts` tự thêm đúng
+  domain đó vào `connect-src` của CSP (`connect-src 'self' https://api.ketkin.example`), và
+  dừng build nếu giá trị không phải một gốc https/http sạch. Domain API nằm trong bản build
+  → bản nối API có root khác bản không nối: công bố root kèm domain API đã dùng, để người
+  build lại dùng đúng giá trị đó.
 - `server/`: CORS chỉ cho phép đúng `https://app.ketkin.example`; phiên đăng nhập gửi bằng
   header (`Authorization`), không bằng cookie.
 - Telegram SDK (`telegram-web-app.js`): **tự chép một bản cố định vào `public/`** thay vì nạp từ

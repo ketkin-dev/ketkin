@@ -3,11 +3,11 @@
  * JSON phẳng mỗi tài khoản, tra theo accountId (SHA-256 khóa công khai, không phải ID Telegram). Không dùng DB ngoài để khỏi thêm phụ
  * thuộc native module phải compile (better-sqlite3...) khó verify trên máy không có Node.
  *
- * Giới hạn đã biết: ghi đè toàn bộ record mỗi lần PUT (không merge), nên 2 thiết bị
- * cùng sửa két đồng thời có thể làm thiết bị ghi sau đè mất thay đổi của thiết bị
- * ghi trước (last-write-wins). Chấp nhận được cho 1 người dùng 1 két; nếu cần đa
- * thiết bị dùng đồng thời thật, phải thêm optimistic lock (so updatedAt) hoặc đổi
- * sang DB có transaction.
+ * Nhiều thiết bị: mỗi lần ghi, client nêu `rev` của bản két nó dựa vào (X-Ketkin-Base-Rev).
+ * Bản trên server đã khác số đó (thiết bị khác vừa ghi) → 409, client tải bản mới về, gộp
+ * trên máy (server không đọc được nội dung nên không gộp hộ được) rồi ghi lại. Các lần ghi
+ * cùng 1 tài khoản chạy lần lượt (withAccountLock) nên 2 request đua nhau không cùng qua.
+ * Chỉ chạy 1 tiến trình Node — chạy nhiều tiến trình thì khóa này không còn đủ.
  */
 
 import fs from 'node:fs/promises';
@@ -61,6 +61,25 @@ async function backupCurrent(acct, currentPath) {
   for (const old of (await listBackups(acct)).slice(config.vaultBackupKeep)) {
     await fs.rm(path.join(dir, old), { force: true });
   }
+}
+
+/** Ghi chuỗi lần lượt theo tài khoản — "đọc rev, so, ghi" không bị request khác chen giữa. */
+const accountLocks = new Map();
+
+export function withAccountLock(acct, fn) {
+  const prev = accountLocks.get(acct) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.catch(() => undefined);
+  accountLocks.set(acct, tail);
+  tail.then(() => {
+    if (accountLocks.get(acct) === tail) accountLocks.delete(acct);
+  });
+  return run;
+}
+
+/** rev của bản đang lưu (0 = chưa có két). */
+export function revOf(record) {
+  return record && Number.isSafeInteger(record.rev) && record.rev > 0 ? record.rev : 0;
 }
 
 export async function getVault(acct) {

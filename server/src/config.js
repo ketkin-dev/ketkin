@@ -26,7 +26,12 @@ export const config = {
   // Thử thách đăng nhập (nonce) sống bao lâu (giây), dùng 1 lần.
   challengeTtlSeconds: Number(process.env.CHALLENGE_TTL_SECONDS || 120),
 
-  allowedOrigin: required('ALLOWED_ORIGIN'),
+  // Domain Mini App được gọi API (CORS). Nhiều domain (vd bản web + bản Telegram) thì ngăn bằng dấu phẩy.
+  // Không bao giờ để '*'.
+  allowedOrigin: required('ALLOWED_ORIGIN')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
 
   dataDir: process.env.DATA_DIR || './data',
   maxBlobBytes: Number(process.env.MAX_BLOB_BYTES || 300 * 1024 * 1024),

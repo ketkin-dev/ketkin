@@ -1,4 +1,4 @@
-import { defineConfig, version as viteVersion, type Plugin } from 'vite'
+import { defineConfig, loadEnv, version as viteVersion, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -9,31 +9,41 @@ import { join, relative, resolve, sep } from 'node:path'
  * chạy được trong trang (XSS, thư viện bị chèn mã) là đọc được mọi thứ đã giải mã —
  * nên chỉ cho chạy script/style/font của chính app, không có nguồn bên thứ 3.
  *   img/media: data: + blob: — xem trước ảnh (data URL), video/thumbnail (blob URL)
- *   connect-src: khi nối server thật, thêm domain API vào đây
+ *   connect-src: chính app + đúng gốc API đồng bộ (VITE_API_ORIGIN) nếu có — không gì khác
  *   Telegram WebApp SDK: chép một bản cố định vào public/ (giữ script-src 'self'), đừng nạp
  *   từ telegram.org — mã nạp từ ngoài không nằm trong danh sách mã băm (RELEASE.md)
  * Chỉ gắn lúc build: bản dev của Vite cần script nội tuyến (React Refresh).
  * frame-ancestors không đặt được bằng thẻ meta — phải gửi bằng header ở chỗ host (README).
  */
-const CSP = [
+/** Gốc API đồng bộ (https://host[:port]); sai dạng thì dừng build thay vì nới CSP. */
+function apiOrigin(raw: string | undefined): string {
+  if (!raw) return ''
+  const u = new URL(raw)
+  if (u.origin !== raw.replace(/\/$/, '') || !/^https?:$/.test(u.protocol)) {
+    throw new Error(`VITE_API_ORIGIN phải là gốc dạng https://host[:port], không có đường dẫn: ${raw}`)
+  }
+  return u.origin
+}
+
+const csp = (api: string) => [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self'${api ? ` ${api}` : ''}`,
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ')
 
-function cspMeta(): Plugin {
+function cspMeta(policy: string): Plugin {
   return {
     name: 'ketkin-csp',
     apply: 'build',
     transformIndexHtml: () => [
-      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' },
     ],
   }
 }
@@ -116,8 +126,8 @@ function releaseManifest(): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), cspMeta(), releaseManifest()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), cspMeta(csp(apiOrigin(loadEnv(mode, process.cwd(), 'VITE_').VITE_API_ORIGIN))), releaseManifest()],
   build: {
     // font luôn là file riêng (không nhúng data: URL) để giữ font-src 'self' chặt
     assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
@@ -130,4 +140,4 @@ export default defineConfig({
       interval: 300,
     },
   },
-})
+}))

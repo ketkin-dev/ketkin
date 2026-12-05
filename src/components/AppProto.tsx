@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import {
   AlertTriangle,
@@ -14,6 +15,8 @@ import {
   ChevronRight,
   CheckSquare,
   Clock,
+  Cloud,
+  CloudOff,
   CodeXml,
   Copy,
   Download,
@@ -35,6 +38,7 @@ import {
   Music,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Server,
   Settings,
@@ -50,6 +54,7 @@ import * as V from '../lib/vaultStore';
 import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
+import * as Sync from '../lib/sync';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
 
@@ -555,6 +560,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [toast, setToast] = useState('');
   const [showServer, setShowServer] = useState(false);
   const [serverJson, setServerJson] = useState('{}');
+  /** trạng thái đồng bộ server ('off' = bản build không nối server) */
+  const sync = useSyncExternalStore(Sync.subscribe, Sync.getStatus);
 
   // create
   const [pw, setPw] = useState('');
@@ -723,6 +730,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   useEffect(() => {
     setServerJson(V.serverView());
   }, [screen, meta, showServer]);
+
+  // két vừa đổi do bản từ máy khác (đồng bộ nền) → đọc lại danh sách
+  useEffect(
+    () =>
+      Sync.onRemoteChange((kind) => {
+        void refresh();
+        if (kind === 'merged') setToast(tr('Đã gộp thay đổi từ máy khác.', 'Merged changes from another device.'));
+      }),
+    [refresh]
+  );
 
   /* ------------------------------- đổi tên ------------------------------- */
   /** thư mục đang đổi tên ngay trên dòng của nó (bút chì ở danh sách) */
@@ -1448,6 +1465,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setAutoLockedAt(null);
     await V.purgeExpired();
     await V.upgradeToAad();
+    // chỉ mục đã mở + kiểm toàn vẹn → đồng bộ nền với server (nếu bản build có nối server)
+    Sync.startSync();
 
     // Mở bằng seed trên máy chưa từng đặt mật khẩu -> hỏi đặt mật khẩu cho máy
     // này trước khi vào két (không bắt buộc, có thể bỏ qua).
@@ -1481,7 +1500,43 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   }
 
   async function doUnlock() {
-    if (!meta) return;
+    let rec = meta;
+    if (!rec) {
+      // máy chưa có két: tìm két gắn với 12 từ này trên server rồi mở như thường
+      if (unlockMode !== 'seed' || !Sync.syncEnabled()) {
+        setError(
+          t(
+            'Máy này chưa có két. Tạo két mới — hoặc mở bằng 12 từ trên bản app có nối server.',
+            'There is no vault on this device. Create one — or unlock with the 12 words in a build connected to a server.'
+          )
+        );
+        return;
+      }
+      if (!V.isValidSeedPhrase(unlockSeed)) {
+        setError(t('Seed không đúng. Kiểm tra lại thứ tự và chính tả.', 'The seed is incorrect. Check the order and spelling.'));
+        return;
+      }
+      setBusy(t('Đang tìm két của bạn trên server…', 'Looking for your vault on the server…'));
+      setError('');
+      try {
+        rec = await Sync.restoreFromServer(unlockSeed);
+      } catch {
+        setBusy('');
+        setError(t('Không kết nối được server. Thử lại.', 'Cannot reach the server. Try again.'));
+        return;
+      }
+      if (!rec) {
+        setBusy('');
+        setError(
+          t(
+            'Server không có két nào gắn với 12 từ này. Kiểm tra lại 12 từ, hoặc tạo két mới.',
+            'The server has no vault for these 12 words. Check the words, or create a new vault.'
+          )
+        );
+        return;
+      }
+      setMeta(rec);
+    }
     setBusy(
       unlockMode === 'pw'
         ? t('Đang tính khóa từ mật khẩu…', 'Deriving the key from your password…')
@@ -1489,8 +1544,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     );
     setError('');
     try {
-      if (unlockMode === 'pw') await V.unlockWithPassword(meta, unlockPw);
-      else await V.unlockWithSeed(meta, unlockSeed);
+      if (unlockMode === 'pw') await V.unlockWithPassword(rec, unlockPw);
+      else await V.unlockWithSeed(rec, unlockSeed);
       setUnlockPw('');
       setUnlockSeed('');
       await enterVault(false);
@@ -1568,6 +1623,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     } finally {
       lockingRef.current = false;
     }
+    Sync.stopSync();
     V.lock();
     setRollback(null);
     void clearClipboard(true);
@@ -2207,15 +2263,37 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   function askWipe() {
     askAuth(
       t('Xóa tài khoản', 'Delete account'),
-      t(
-        'Toàn bộ két, thư mục, file, ghi chú và nháp chưa gửi trên máy này sẽ bị xóa vĩnh viễn khỏi máy này. 12 từ khóa chỉ cứu được két khi dữ liệu còn tồn tại ở đâu đó — một khi bấm xóa ở đây, cái bị xóa là chính dữ liệu đó, không phải chỉ là chìa khóa, nên seed cũng không khôi phục lại được.',
-        'The vault, its folders, files, notes and any unsent drafts on this device will be permanently deleted from this device. The 12 words can only restore the vault while the data still exists somewhere — deleting it here erases the data itself, not just the key, so the seed cannot bring it back either.'
-      ),
+      Sync.syncEnabled()
+        ? t(
+            'Toàn bộ két, thư mục, file, ghi chú và nháp chưa gửi sẽ bị xóa vĩnh viễn — trên máy này VÀ trên server (kèm tài khoản đồng bộ). Máy khác đang giữ bản sao thì bản đó vẫn còn trên máy đó. Đã xóa thì 12 từ cũng không khôi phục lại được: cái bị xóa là chính dữ liệu, không phải chỉ là chìa khóa.',
+            'The vault, its folders, files, notes and any unsent drafts will be permanently deleted — on this device AND on the server (with the sync account). Another device that still holds a copy keeps that copy. Once deleted, the 12 words cannot bring it back: the data itself is erased, not just the key.'
+          )
+        : t(
+            'Toàn bộ két, thư mục, file, ghi chú và nháp chưa gửi trên máy này sẽ bị xóa vĩnh viễn khỏi máy này. 12 từ khóa chỉ cứu được két khi dữ liệu còn tồn tại ở đâu đó — một khi bấm xóa ở đây, cái bị xóa là chính dữ liệu đó, không phải chỉ là chìa khóa, nên seed cũng không khôi phục lại được.',
+            'The vault, its folders, files, notes and any unsent drafts on this device will be permanently deleted from this device. The 12 words can only restore the vault while the data still exists somewhere — deleting it here erases the data itself, not just the key, so the seed cannot bring it back either.'
+          ),
       doWipe
     );
   }
 
   async function doWipe() {
+    if (Sync.syncEnabled()) {
+      // xóa trên server trước (cần chữ ký "delete" mới) — lỗi thì dừng, chưa xóa gì trên máy
+      setBusy(t('Đang xóa tài khoản trên server…', 'Deleting the account on the server…'));
+      try {
+        await Sync.deleteRemoteAccount();
+      } catch {
+        throw new Error(
+          t(
+            'Không xóa được dữ liệu trên server (mất mạng?). Chưa xóa gì — thử lại.',
+            'Could not delete the data on the server (offline?). Nothing was deleted — try again.'
+          )
+        );
+      } finally {
+        setBusy('');
+      }
+    }
+    Sync.stopSync();
     V.resetVault();
     purgeThumbCache();
     persistedFiles.current.clear();
@@ -2422,6 +2500,19 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const isWorkScreen = screen === 'vault' || screen === 'detail' || screen === 'settings';
   // mã tài khoản (từ khóa đăng nhập đang trong RAM) — chỉ tính khi mở màn Cài đặt
   const account = screen === 'settings' ? V.accountInfo() : null;
+  const syncLabel =
+    sync.state === 'syncing'
+      ? t('Đang đồng bộ…', 'Syncing…')
+      : sync.state === 'offline'
+        ? t('Mất kết nối', 'Offline')
+        : sync.state === 'error'
+          ? t('Lỗi đồng bộ', 'Sync error')
+          : sync.state === 'needs-telegram'
+            ? t('Cần mở trong Telegram', 'Open in Telegram')
+            : sync.lastSyncAt
+              ? t(`Đã đồng bộ ${shortWhen(sync.lastSyncAt)}`, `Synced ${shortWhen(sync.lastSyncAt)}`)
+              : t('Chờ đồng bộ', 'Waiting to sync');
+  const syncOk = sync.state === 'idle' || sync.state === 'syncing';
 
   const headerTitle =
     screen === 'vault'
@@ -2948,6 +3039,22 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         >
                           <Timer size={11} /> {t('Tự khóa', 'Auto-lock')} {autoLockMin ? `${autoLockMin}′` : t('tắt', 'off')}
                         </button>
+                        {sync.state !== 'off' && (
+                          <button
+                            onClick={() => void Sync.syncNow()}
+                            className={`vault-chip shrink-0 ${syncOk ? '' : 'text-danger'}`}
+                            title={`${t('Đồng bộ', 'Sync')}: ${syncLabel}`}
+                            aria-label={`${t('Đồng bộ', 'Sync')}: ${syncLabel}`}
+                          >
+                            {sync.state === 'syncing' ? (
+                              <RefreshCw size={12} className="animate-spin" />
+                            ) : syncOk ? (
+                              <Cloud size={12} />
+                            ) : (
+                              <CloudOff size={12} />
+                            )}
+                          </button>
+                        )}
                         <button
                           onClick={() => guardLeave(() => setScreen('settings'))}
                           className="vault-chip shrink-0"
@@ -4006,6 +4113,47 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
                     <section className="mb-5">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                        {sync.state === 'off' ? <CloudOff size={14} /> : <Cloud size={14} />} {t('Đồng bộ', 'Sync')}
+                      </div>
+                      {sync.state === 'off' ? (
+                        <p className="text-[0.68rem] leading-snug text-text-dark">
+                          {t(
+                            'Bản app này chưa nối server: két chỉ nằm trên máy này. Mất máy mà không có bản nào khác thì 12 từ cũng không cứu được dữ liệu.',
+                            'This build is not connected to a server: the vault lives only on this device. If the device is lost and no other copy exists, the 12 words cannot bring the data back.'
+                          )}
+                        </p>
+                      ) : (
+                        <>
+                          <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                            {t(
+                              'Két được mã hóa trên máy rồi mới gửi lên. Server chỉ giữ bản mã hóa; máy khác mở bằng 12 từ.',
+                              'The vault is encrypted on this device before it is uploaded. The server only keeps the encrypted copy; another device opens it with the 12 words.'
+                            )}
+                          </p>
+                          <div className="rounded-xl border border-line bg-well-soft px-3 py-2 text-[0.72rem]">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="shrink-0 text-text-dark">{t('Server', 'Server')}</span>
+                              <span className="min-w-0 truncate font-mono text-text-light">{Sync.SYNC_ORIGIN.replace(/^https?:\/\//, '')}</span>
+                            </div>
+                            <div className="mt-1 flex items-center justify-between gap-3">
+                              <span className="shrink-0 text-text-dark">{t('Trạng thái', 'Status')}</span>
+                              <span className={syncOk ? 'text-primary-light' : 'text-danger'}>{syncLabel}</span>
+                            </div>
+                          </div>
+                          {sync.error && <p className="mt-1.5 text-[0.68rem] leading-snug text-danger">{sync.error}</p>}
+                          <button
+                            onClick={() => void Sync.syncNow()}
+                            disabled={sync.state === 'syncing'}
+                            className="vault-chip mt-2 disabled:opacity-60"
+                          >
+                            <RefreshCw size={12} className={sync.state === 'syncing' ? 'animate-spin' : ''} /> {t('Đồng bộ ngay', 'Sync now')}
+                          </button>
+                        </>
+                      )}
+                    </section>
+
+                    <section className="mb-5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
                         <Timer size={14} /> {t('Tự khóa két', 'Auto-lock')}
                       </div>
                       <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
@@ -4042,7 +4190,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         <ShieldAlert size={14} /> {t('Vùng nguy hiểm', 'Danger zone')}
                       </div>
                       <p className="mb-2.5 text-[0.68rem] leading-snug text-text-dark">
-                        {t('Xóa két, thư mục, file, ghi chú và nháp trên máy này. Không khôi phục được.', 'Deletes the vault, folders, files, notes and drafts on this device. Cannot be undone.')}
+                        {sync.state === 'off'
+                          ? t('Xóa két, thư mục, file, ghi chú và nháp trên máy này. Không khôi phục được.', 'Deletes the vault, folders, files, notes and drafts on this device. Cannot be undone.')
+                          : t('Xóa két, thư mục, file, ghi chú và nháp trên máy này và trên server. Không khôi phục được.', 'Deletes the vault, folders, files, notes and drafts on this device and on the server. Cannot be undone.')}
                       </p>
                       <button
                         onClick={askWipe}

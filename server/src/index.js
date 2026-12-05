@@ -15,9 +15,9 @@ if (config.trustProxy) app.set('trust proxy', 1);
 
 app.use(
   cors({
-    origin: config.allowedOrigin, // CHỈ domain Mini App thật — không để "*"
+    origin: config.allowedOrigin, // CHỈ (các) domain Mini App thật — không để "*"
     methods: ['GET', 'PUT', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Ketkin-Proof'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Ketkin-Proof', 'X-Ketkin-Base-Rev'],
     maxAge: 86400,
   })
 );

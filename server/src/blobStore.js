@@ -62,6 +62,29 @@ export async function dirSize(dir) {
   return total;
 }
 
+/** Blob đang dùng (không tính thùng rác, file tạm): [{ id, size, at }]. */
+export async function listBlobs(acct) {
+  const dir = userBlobDir(acct);
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
+  const out = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !isValidBlobId(entry.name) || entry.name.endsWith('.tmp')) continue;
+    try {
+      const st = await fs.stat(path.join(dir, entry.name));
+      out.push({ id: entry.name, size: st.size, at: Math.round(st.mtimeMs) });
+    } catch {
+      /* vừa bị xóa song song */
+    }
+  }
+  return out;
+}
+
 export function blobExistsSync(acct, blobId) {
   try {
     return fssync.existsSync(blobPath(acct, blobId));
