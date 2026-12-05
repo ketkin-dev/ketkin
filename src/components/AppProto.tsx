@@ -5115,23 +5115,27 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             </div>
           </div>
 
-          <button
-            onClick={() => setShowServer((v) => !v)}
-            className="hide-typing mx-auto mt-3 flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[0.7rem] text-text-dark transition hover:text-text-light"
-          >
-            <Server size={12} /> {showServer ? t('Ẩn góc nhìn server', 'Hide server view') : t('Xem góc nhìn server', 'View server-side data')}
-          </button>
-
-          {/* AGPL-3.0 §13: người dùng phải được chỉ tới mã nguồn — hiện ở mọi màn, kể cả màn mở két */}
-          <a
-            href={SOURCE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hide-typing mx-auto mt-2 flex w-fit items-center gap-1.5 text-[0.66rem] text-text-dark/80 underline decoration-line underline-offset-4 transition hover:text-text-light"
-          >
-            <CodeXml size={12} />
-            {t(`Mã nguồn mở (${LICENSE_NAME}) — ai cũng kiểm tra được`, `Open source (${LICENSE_NAME}) — anyone can check it`)}
-          </a>
+          {/* dòng chân gọn: góc nhìn server · mã nguồn mở (AGPL-3.0 §13: luôn chỉ tới mã nguồn, ở mọi màn) */}
+          <div className="hide-typing mx-auto mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[0.66rem] text-text-dark/80">
+            <button
+              onClick={() => setShowServer((v) => !v)}
+              className="flex items-center gap-1 transition hover:text-text-light"
+              title={t('Xem server đang giữ gì của bạn (chỉ bản mã hóa)', 'See what the server holds for you (encrypted data only)')}
+            >
+              <Server size={11} /> {showServer ? t('Ẩn góc nhìn server', 'Hide server view') : t('Góc nhìn server', 'Server view')}
+            </button>
+            <span aria-hidden className="text-text-dark/40">·</span>
+            <a
+              href={SOURCE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 underline decoration-line underline-offset-4 transition hover:text-text-light"
+              title={t(`Mã nguồn mở (${LICENSE_NAME}) — ai cũng kiểm tra được`, `Open source (${LICENSE_NAME}) — anyone can check it`)}
+            >
+              <CodeXml size={11} />
+              {t(`Mã nguồn mở (${LICENSE_NAME})`, `Open source (${LICENSE_NAME})`)}
+            </a>
+          </div>
 
           <p className="mt-3 hidden text-center text-[0.7rem] text-text-dark/70 lg:block">
             {t(

@@ -4,6 +4,7 @@
 - Máy tính: khung két rộng tới 1240px (trước 900px) — phóng to cửa sổ Telegram thì két to theo.
 - Hàng đầu (Mã hóa đầu-cuối · đồng bộ · cài đặt · khóa) nằm trong khung dính cùng ô tìm: cuộn danh sách không trôi mất.
 - Lưới tự co: ô tối thiểu ~74px trên điện thoại (4 cột), ~100px trên màn rộng (nhiều cột). Chữ tên / dòng phụ nhỏ lại theo.
+- Dòng chân gọn lại thành 1 dòng nhỏ: "Góc nhìn server · Mã nguồn mở (AGPL-3.0)" (câu đầy đủ "— ai cũng kiểm tra được" hiện khi rê chuột). Link mã nguồn vẫn ở mọi màn (AGPL §13).
 - Xem nhanh ảnh: trước đây mỗi lần danh sách được đọc lại (đồng bộ nền…) thì lượt giải mã đang chạy bị hủy và chạy lại từ đầu → có lúc quay mãi. Giờ chỉ chạy lại khi đổi mục / đổi file. Trong lúc chờ hiện ảnh nhỏ (mờ) có sẵn + % giải mã với file nhiều khối. File tải lên từ máy khác vẫn phải tải bản mã hóa từ server lần đầu (lần sau có sẵn trên máy).
 
 ## v53 (2026-12-05) — màn két bố cục như bản mô phỏng
