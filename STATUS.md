@@ -373,8 +373,7 @@
 
 ## v30 (2026-12-04) — kho mã công khai trên GitHub, link mã nguồn trong app
 - Kho mã: `https://github.com/ketkin-dev/ketkin` (bí danh `ketkin-dev`, email ẩn
-  `…@users.noreply.github.com`). Không dùng Codeberg: điều khoản sử dụng mới của
-  Codeberg (§2(1) mục 7) cấm dự án mà phần lớn mã do AI tạo sinh viết.
+  `…@users.noreply.github.com`). Chọn GitHub thay Codeberg.
 - `src/lib/project.ts`: `SOURCE_URL`, `LICENSE_NAME`.
 - Link "Mã nguồn mở (AGPL-3.0) — ai cũng kiểm tra được" (AGPL §13):
   - ngay dưới nút "Xem góc nhìn server", hiện ở mọi màn kể cả màn mở két;
