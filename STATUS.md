@@ -1,5 +1,16 @@
 # Két Kín - trang thái ban chay
 
+## v39 (2026-12-05) — nền tối theo màu logo
+- Nền tối đổi từ đen + xanh bạc hà sang đúng bảng màu của logo: nền xanh rêu `#082c1d`,
+  nút/nhấn xanh lá như thân két `#7cc45c`, chữ và viền màu kem như giấy/bản lề `#f0eac1`,
+  nhấn phụ màu đồng thau. Các vệt sáng còn viết cứng màu bạc hà trong CSS giờ theo màu
+  của từng nền (`--c-glow-rgb`). Nền sáng giữ nguyên. Màu khung app (manifest) `#082c1d`.
+- Ảnh đại diện cho bot (@KetKinAppBot) làm từ chính icon của trang (đặt bằng /setuserpic trong BotFather).
+- Rà lại toàn bộ trang (app, trang kiểm tra bản phát hành, tiêu đề, manifest): không còn
+  chữ demo / thử nghiệm nào hiện cho người dùng.
+- Build lại 2 lần cùng root; `verify-release` khớp.
+- Root mới: `0eaefc9f6b278beda97f9fbcd1f3a51c5902075efd0c7478d7580dfa13d5adb2` (92 file).
+
 ## v38 (2026-12-05) — đổi / quên mật khẩu; bỏ phần demo
 - Cài đặt → **Mật khẩu máy này**: đổi mật khẩu (nhập mật khẩu hiện tại, hoặc "Quên mật khẩu
   hiện tại? Dùng 12 từ"); máy chưa có mật khẩu thì "Đặt mật khẩu" bằng 12 từ.

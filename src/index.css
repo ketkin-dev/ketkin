@@ -3,19 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --primary: #3de0b0;
-  --primary-glow: rgba(61, 224, 176, 0.28);
+  --primary: var(--c-primary-main);
+  --primary-glow: rgba(var(--c-glow-rgb), 0.28);
   --accent: #f5c451;
   --accent-glow: rgba(245, 196, 81, 0.24);
   --danger: #ff5f5f;
   --danger-glow: rgba(255, 95, 95, 0.22);
-  --surface: #0b0f11;
-  --surface-elevated: rgba(255, 255, 255, 0.035);
-  --surface-hover: rgba(255, 255, 255, 0.06);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-glow: rgba(61, 224, 176, 0.22);
-  --gradient-hero: radial-gradient(120% 90% at 50% -10%, rgba(61, 224, 176, 0.16) 0%, rgba(7, 9, 10, 0) 60%);
-  --gradient-primary: linear-gradient(135deg, #3de0b0 0%, #7ef7d4 100%);
+  --surface: var(--c-surface-dark);
+  --surface-elevated: var(--c-chip-faint);
+  --surface-hover: var(--c-chip);
+  --border-subtle: var(--c-line);
+  --border-glow: rgba(var(--c-glow-rgb), 0.22);
+  --gradient-hero: radial-gradient(120% 90% at 50% -10%, rgba(var(--c-glow-rgb), 0.16) 0%, transparent 60%);
+  --gradient-primary: linear-gradient(135deg, var(--c-primary-main) 0%, var(--c-primary-light) 100%);
   --gradient-accent: linear-gradient(135deg, #f5c451 0%, #ffdf9a 100%);
   --shadow-glow: 0 0 44px var(--primary-glow);
   --shadow-float: 0 24px 70px rgba(0, 0, 0, 0.55);
@@ -33,44 +33,45 @@
   --section-px: clamp(1rem, 5vw, 3rem);
   --container-max: 1180px;
 
-  /* ---- theme tokens (dark = mặc định cũ) ---- */
-  --c-surface-deep: #07090a;
-  --c-surface-dark: #0b0f11;
-  --c-surface-main: #12181a;
-  --c-surface-light: #1b2426;
-  --c-text-dark: #6f8a84;
-  --c-text-main: #dbe4e2;
-  --c-text-light: #f2fbf8;
-  --c-primary-dark: #0d3a30;
-  --c-primary-main: #3de0b0;
-  --c-primary-light: #7ef7d4;
-  --c-primary-mist: #b6ffe9;
-  --c-primary-glow: #d8fff5;
-  --c-accent-dark: #5c4410;
-  --c-accent-main: #f5c451;
-  --c-accent-light: #ffdf9a;
-  --c-accent-foil: #fff3d1;
-  --c-danger: #ff5f5f;
-  --c-well: rgba(0, 0, 0, 0.4);
-  --c-well-soft: rgba(0, 0, 0, 0.3);
-  --c-chip: rgba(255, 255, 255, 0.06);
-  --c-chip-strong: rgba(255, 255, 255, 0.1);
-  --c-chip-faint: rgba(255, 255, 255, 0.03);
-  --c-line: rgba(255, 255, 255, 0.1);
-  --c-line-soft: rgba(255, 255, 255, 0.06);
-  --c-line-strong: rgba(255, 255, 255, 0.25);
-  --c-scrim: rgba(0, 0, 0, 0.72);
-  --c-body: #07090a;
-  --c-body-glow: rgba(61, 224, 176, 0.09);
-  --c-field-bg: rgba(0, 0, 0, 0.35);
-  --c-panel-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
-  --c-panel-shadow: rgba(0, 0, 0, 0.5);
-  --c-scroll-thumb: #1d3a34;
-  --c-grain: rgba(255, 255, 255, 0.045);
+  /* ---- nền tối: lấy màu từ logo (nền xanh rêu #082c1d, thân két xanh lá, giấy/bản lề màu kem) ---- */
+  --c-glow-rgb: 124, 196, 92;
+  --c-surface-deep: #06231a;
+  --c-surface-dark: #0a3324;
+  --c-surface-main: #0e3b2a;
+  --c-surface-light: #164833;
+  --c-text-dark: #93ad98;
+  --c-text-main: #e4ead6;
+  --c-text-light: #f7f3df;
+  --c-primary-dark: #1e472c;
+  --c-primary-main: #7cc45c;
+  --c-primary-light: #a7dc87;
+  --c-primary-mist: #cdeeb6;
+  --c-primary-glow: #e8f7da;
+  --c-accent-dark: #4b4322;
+  --c-accent-main: #e2cf86;
+  --c-accent-light: #f0e6b8;
+  --c-accent-foil: #faf5e0;
+  --c-danger: #ff6b6b;
+  --c-well: rgba(2, 18, 11, 0.38);
+  --c-well-soft: rgba(2, 18, 11, 0.26);
+  --c-chip: rgba(240, 234, 193, 0.07);
+  --c-chip-strong: rgba(240, 234, 193, 0.12);
+  --c-chip-faint: rgba(240, 234, 193, 0.035);
+  --c-line: rgba(240, 234, 193, 0.13);
+  --c-line-soft: rgba(240, 234, 193, 0.075);
+  --c-line-strong: rgba(240, 234, 193, 0.28);
+  --c-scrim: rgba(2, 16, 10, 0.74);
+  --c-body: #082c1d;
+  --c-body-glow: rgba(124, 196, 92, 0.12);
+  --c-field-bg: rgba(2, 18, 11, 0.32);
+  --c-panel-grad: linear-gradient(180deg, rgba(240, 234, 193, 0.05), rgba(240, 234, 193, 0.018));
+  --c-panel-shadow: rgba(1, 12, 7, 0.5);
+  --c-scroll-thumb: #2a5633;
+  --c-grain: rgba(240, 234, 193, 0.045);
   --c-grain-opacity: 0.35;
-  --c-shadow-float: 0 24px 70px rgba(0, 0, 0, 0.55);
-  --c-on-primary: #04120c;
-  --c-primary-glow-strong: rgba(61, 224, 176, 0.55);
+  --c-shadow-float: 0 24px 70px rgba(1, 12, 7, 0.55);
+  --c-on-primary: #06200f;
+  --c-primary-glow-strong: rgba(124, 196, 92, 0.55);
   --c-blue: #3f7dff;
   --c-blue-tint: rgba(63, 125, 255, 0.12);
   --c-blue-line: rgba(63, 125, 255, 0.42);
@@ -80,6 +81,7 @@
 
 /* ---- nền sáng cho khách dùng (mặc định) ---- */
 [data-theme='light'] {
+  --c-glow-rgb: 15, 169, 126;
   --c-surface-deep: #eef4f1;
   --c-surface-dark: #ffffff;
   --c-surface-main: #ffffff;
@@ -177,7 +179,7 @@ h1, h2, h3, h4 {
 }
 
 ::selection {
-  background: rgba(61, 224, 176, 0.32);
+  background: rgba(var(--c-glow-rgb), 0.32);
   color: var(--c-text-light);
 }
 ::-webkit-scrollbar {
@@ -201,7 +203,7 @@ h1, h2, h3, h4 {
   }
   .panel-glow {
     border-color: var(--border-glow);
-    box-shadow: 0 0 0 1px rgba(61, 224, 176, 0.06), 0 18px 60px var(--c-panel-shadow);
+    box-shadow: 0 0 0 1px rgba(var(--c-glow-rgb), 0.06), 0 18px 60px var(--c-panel-shadow);
   }
   .panel-danger {
     border-color: rgba(255, 95, 95, 0.32);
@@ -230,7 +232,7 @@ h1, h2, h3, h4 {
     background: var(--gradient-primary);
     color: #041a15;
     font-weight: 600;
-    box-shadow: 0 6px 24px rgba(61, 224, 176, 0.22);
+    box-shadow: 0 6px 24px rgba(var(--c-glow-rgb), 0.22);
   }
   .btn-primary:hover {
     filter: brightness(1.08);
@@ -417,7 +419,7 @@ h1, h2, h3, h4 {
   .field:focus {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(61, 224, 176, 0.12);
+    box-shadow: 0 0 0 3px rgba(var(--c-glow-rgb), 0.12);
   }
   .tag {
     @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 mono;
