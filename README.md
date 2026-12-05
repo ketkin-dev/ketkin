@@ -26,14 +26,15 @@ npm run preview     # xem thử bản build
 Bản chất là site tĩnh: upload nội dung `dist/` lên bất kỳ static host nào
 (nginx, Netlify, Vercel, Cloudflare Pages, S3, GitHub Pages...).
 
-- **Không nối server** (mặc định): không cần server, database hay biến môi trường — két
-  chỉ nằm trên máy người dùng.
-- **Nối server đồng bộ** (`server/`): build với `VITE_API_ORIGIN`, ví dụ
-  `$env:VITE_API_ORIGIN = "https://api.example.org"; npm run build`. Giá trị phải là gốc
-  (`https://host[:port]`, không đường dẫn) — sai dạng thì build dừng. Domain này được
-  thêm vào `connect-src` của CSP (và chỉ domain này), nên bản build nối server có root
-  hash khác bản không nối: công bố đúng root của bản mình triển khai (RELEASE.md).
-  Thử trên máy: tạo file `.env.development.local` (đã bị `.gitignore`) với
+- **Bản chính thức** (`npm run build`): nối với `https://api.ketkin.app`, ghi trong
+  `.env.production` (công khai). Đây là bản chạy ở https://ketkin.app; `release/` trong kho
+  là danh sách mã băm của đúng bản này. Cấu hình Cloudflare Pages: RELEASE.md, mục 3.
+- **Server của riêng bạn**: sửa `VITE_API_ORIGIN` trong `.env.production` (hoặc đặt biến môi
+  trường cùng tên) thành gốc API của bạn (`https://host[:port]`, không đường dẫn — sai dạng
+  thì build dừng). Domain này được thêm vào `connect-src` của CSP, và chỉ domain này; root
+  hash đổi theo, nên công bố đúng root của bản mình triển khai.
+- **Chỉ lưu trên máy, không server**: để trống `VITE_API_ORIGIN=` rồi build.
+- Thử trên máy: tạo `.env.development.local` (đã bị `.gitignore`) với
   `VITE_API_ORIGIN=http://127.0.0.1:8799` rồi `npm run dev`.
 
 Lưu ý bắt buộc: site phải chạy trên **https** (hoặc localhost). WebCrypto
@@ -120,9 +121,9 @@ trên máy bạn.
 - Đăng nhập server: tài khoản là khóa công khai Ed25519 sinh từ 12 từ (`src/lib/identity.ts`),
   đăng nhập bằng cách ký thử thách. Server không lưu ID Telegram; Telegram chỉ dùng để chống
   tạo tài khoản rác. Khóa đăng nhập tách khỏi khóa mở két. Chi tiết: `server/README.md`.
-- Đồng bộ server đã nối và thử trên máy (2 "máy" = 2 origin trình duyệt, server cục bộ) —
-  chưa chạy trên VPS thật và chưa thử trong Telegram thật. Đó là bước trước khi mở cho
-  người dùng thật.
+- Đồng bộ server đã thử đầy đủ trên máy (2 "máy" = 2 origin trình duyệt, server cục bộ);
+  API thật đã chạy ở `https://api.ketkin.app` nhưng **chưa thử trong Telegram thật** trên
+  điện thoại. Đó là bước trước khi mở cho người dùng thật.
 - **Tương thích ngược**: két tạo bằng các bản trước (PBKDF2/wordlist cũ, hoặc `wrapPw` còn
   kẹt chung trong record) vẫn mở được bình thường bằng đúng mật khẩu/seed cũ — mở xong tự
   nâng cấp/dời chỗ ngầm, không cần làm gì, không mất dữ liệu.

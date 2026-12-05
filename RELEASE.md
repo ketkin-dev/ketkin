@@ -84,7 +84,10 @@ một người. Tách thành hai nơi:
 
 ### Header cho host tĩnh
 
-Ví dụ dạng file `_headers` (Cloudflare Pages / Netlify; host khác cấu hình tương đương):
+Bản dùng thật nằm ở `deploy/_headers` (Cloudflare Pages / Netlify; host khác cấu hình tương đương). Nó được
+chép vào `dist/` **sau** khi build nên không nằm trong danh sách mã băm; host cũng không phát file này ra
+ngoài, nên kiểm tra theo `--url` vẫn khớp. Tự build để đối chiếu thì **không** chép nó vào (`--dir` sẽ báo
+file thừa). Nội dung:
 
 ```
 /*
@@ -112,6 +115,24 @@ Ví dụ dạng file `_headers` (Cloudflare Pages / Netlify; host khác cấu h�
 - **Không bật** bất kỳ thứ gì làm host khác nhau giữa người dùng: không cookie, không A/B test,
   không "tối ưu" tự động sửa HTML/JS (Cloudflare: tắt Rocket Loader, Auto Minify, Email
   Obfuscation — chúng sửa file và làm sai mã băm).
+
+### Cloudflare Pages (bản đang chạy: https://ketkin.app)
+
+Pages nối thẳng vào kho GitHub công khai, build lại mỗi lần `main` đổi:
+
+| Mục | Giá trị |
+|---|---|
+| Framework preset | None |
+| Build command | `npm ci && npm run build && cp deploy/_headers dist/_headers` |
+| Build output directory | `dist` |
+| Biến môi trường | `NODE_VERSION=22.12.0`, `SKIP_DEPENDENCY_INSTALL=1` |
+
+- Domain API nằm trong `.env.production` (công khai, có trong kho): ai chạy `npm ci && npm run build` cũng ra
+  đúng bản đang chạy ở https://ketkin.app, cùng root với `release/` trong kho. Bản dev (`npm run dev`) đọc
+  `.env.development.local` riêng trên máy, không bị ảnh hưởng.
+- `SKIP_DEPENDENCY_INSTALL=1` + `npm ci`: cài đúng theo `package-lock.json` (kho còn `pnpm-lock.yaml` cũ —
+  không để Pages tự chọn trình cài khác, ra thư viện khác, ra mã băm khác).
+- Root in ở cuối nhật ký build của Pages phải trùng root trong `release/release-manifest.json` của commit đó.
 
 ### Khi nối API
 

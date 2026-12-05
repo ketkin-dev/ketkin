@@ -1,5 +1,23 @@
 # Két Kín - trang thái ban chay
 
+## v37 (2026-12-05) — đưa lên hạ tầng thật: api.ketkin.app + ketkin.app
+- API chạy trên VPS (Hetzner, Helsinki): Node 22 dưới systemd (user riêng, sandbox chặt,
+  chỉ ghi được thư mục dữ liệu), Caddy làm HTTPS (Let's Encrypt) + HSTS, không ghi access
+  log (không lưu IP người dùng), tường lửa chỉ mở 22/80/443, SSH chỉ nhận khóa.
+- Kiểm từ bên ngoài: HTTPS hợp lệ; CORS chỉ nhận `https://ketkin.app`, origin khác bị từ
+  chối; challenge chạy; `/api/vault` không token → 401; cổng 8787 không vào được từ ngoài.
+  (Không chạy test-auth lên server thật để khỏi tạo tài khoản rác.)
+- `.env.production` (công khai, được đưa vào git): `VITE_API_ORIGIN=https://api.ketkin.app`
+  → `npm run build` mặc định ra đúng bản chính thức; ai build lại cũng ra cùng root.
+- `deploy/_headers`: header cho Cloudflare Pages (`frame-ancestors` chỉ Telegram, nosniff,
+  no-referrer, Permissions-Policy, cache). Chép vào `dist/` sau build nên không nằm trong
+  danh sách mã băm. Cấu hình Pages ghi trong RELEASE.md, mục 3.
+- Root mới (bản chính thức, nối `https://api.ketkin.app`):
+  `6352eb639d4de3bc93a85d3b5980fa4a3550dc843b1dceb731cab4ea870dca8d` (92 file).
+  Build lại 2 lần cùng root; `verify-release` khớp; CSP `connect-src 'self' https://api.ketkin.app`.
+- Chưa làm: bật Cloudflare Pages + gắn domain, Mini App trong BotFather, thử trong Telegram
+  thật trên điện thoại, sao lưu server.
+
 ## v36 (2026-12-05) — nối app với server: đồng bộ nhiều máy
 - Bật khi build có `VITE_API_ORIGIN`; không có thì app y như cũ (chỉ lưu trên máy).
   CSP `connect-src` tự thêm đúng domain đó; giá trị sai dạng thì build dừng.
