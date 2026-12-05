@@ -3,7 +3,7 @@
   "app": "ketkin",
   "version": "0.0.0",
   "commit": null,
-  "root": "fe658bd4d189cd0f3c34ace1e602f8dceb2a94697fbdc8d751e29f693f4c83b0",
+  "root": "5e19dcf2dea5fd0a4a2bd52548004148d2aa3206d120d270d7d2528c7655c4cc",
   "builtWith": {
     "node": "26.14.0",
     "vite": "8.4.1"
@@ -438,6 +438,16 @@
       "path": "assets/space-grotesk-vietnamese-700-normal-Duxec5Rn.woff",
       "sha256": "10bc4d15c6fded3cb97fc0f36ceb55c7273133e5f9de9b5504a9f4e1171ba812",
       "bytes": 5588
+    },
+    {
+      "path": "brand/logo-transparent-512.png",
+      "sha256": "27298749917ee93747c72ee561031c065ff542125d61f532ce383f35a436276f",
+      "bytes": 308675
+    },
+    {
+      "path": "brand/logo-transparent-original.webp",
+      "sha256": "3728ee6a1fd5264564717a981bb71cb97d540ff1de1d697756e4301afb12c364",
+      "bytes": 125966
     },
     {
       "path": "favicon-180.png",
