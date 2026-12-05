@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v46 (2026-12-05) — miễn phí 5GB, chưa mở bán
+- Quyết định: chưa bán gói trả phí; mọi người dùng gói miễn phí 5GB (VPS trống 33GB / 38GB).
+  Server: `MAX_VAULT_BYTES_PER_USER=5368709120`, `PAYMENTS_ENABLED` vẫn tắt.
+- Trang giới thiệu: "mỗi tài khoản 2GB" → 5GB.
+- Root: `d3b60415dccb9df03021952b51d9b5b6a3466d6c07f4e8e3e4094912009c3caa`
+
 ## v45 (2026-12-05) — gói dung lượng + bán thử bằng Telegram Stars (mặc định TẮT)
 - Server (`server/src/plans.js`, `routes/billing.js`, `routes/telegram.js`, `telegramBot.js`): gói
   miễn phí / Plus 100GB / Pro 500GB; giá Plus 200⭐/tháng, 2.000⭐/năm; Pro 700⭐/tháng, 7.000⭐/năm.

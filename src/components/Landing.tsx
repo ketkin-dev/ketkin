@@ -244,7 +244,7 @@ export default function Landing({ lang, onOpenApp }: { lang: 'vi' | 'en'; onOpen
           <div>
             <div className="font-title text-[1.15rem] font-semibold text-text-light">{t('Bắt đầu trong một phút', 'Get started in a minute')}</div>
             <p className="mt-1 text-[0.82rem] text-text-dark">
-              {t('Miễn phí. Mỗi file tối đa 300MB, mỗi tài khoản 2GB.', 'Free. Up to 300MB per file and 2GB per account.')}
+              {t('Miễn phí. Mỗi file tối đa 300MB, mỗi tài khoản 5GB.', 'Free. Up to 300MB per file and 5GB per account.')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
