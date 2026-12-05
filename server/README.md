@@ -161,6 +161,15 @@ sudo bash /opt/ketkin/app/server/scripts/audit-vps.sh
 Mỗi dòng `[SỬA]` kèm cách sửa. Đường dẫn khác mặc định thì đặt `KETKIN_SERVICE`,
 `KETKIN_APP_DIR`, `KETKIN_DATA_DIR`, `KETKIN_ENV_FILE`, `KETKIN_USER`.
 
+### Cập nhật server
+
+Mã server thuộc `root`, user `ketkin` của dịch vụ chỉ đọc được (systemd cũng chặn ghi). Cập nhật
+bằng root; `--ignore-scripts` vì không thư viện nào của server cần chạy script lúc cài:
+
+```bash
+cd /opt/ketkin/app && git fetch origin && git reset --hard origin/main && cd server && npm ci --omit=dev --ignore-scripts && systemctl restart ketkin-api && sleep 2 && curl -s http://127.0.0.1:8787/healthz
+```
+
 ## Những gì CHƯA làm (nói thật)
 
 - **Chưa deploy, chưa test với Telegram thật**: đã chạy `scripts/test-auth.mjs` (34 bước)

@@ -101,8 +101,11 @@ else
   WARN "không có ufw: nhớ bật Hetzner Cloud Firewall hoặc nftables"
 fi
 INFO "(Hetzner Cloud Firewall nằm ngoài máy, script không thấy được: kiểm tra trên console Hetzner)"
-public=$( (ss -H -tln; ss -H -uln) 2>/dev/null | awk '{print $4}' \
-  | grep -vE '^(127\.|\[::1\]|::1|\[::ffff:127\.)' | sed -E 's/.*:([0-9]+)$/\1/' | sort -un | tr '\n' ' ')
+pubports() { awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1|\[::ffff:127\.)' | sed -E 's/.*:([0-9]+)$/\1/'; }
+# UDP 68 / 546 = máy tự xin địa chỉ IP (DHCP) từ Hetzner: chuyện bình thường, không tính
+dhcp=$(ss -H -uln 2>/dev/null | pubports | grep -xE '68|546' | sort -un | tr '\n' ' ')
+public=$( (ss -H -tln 2>/dev/null | pubports; ss -H -uln 2>/dev/null | pubports | grep -vxE '68|546') | sort -un | tr '\n' ' ')
+[ -n "${dhcp// /}" ] && INFO "UDP ${dhcp}là DHCP (máy tự xin IP), bình thường"
 INFO "cổng đang nghe trên địa chỉ công khai: ${public:-không có}"
 extra=$(printf '%s\n' $public | grep -vxE '22|80|443' | tr '\n' ' ')
 sshport=$( [ -n "${sshcfg:-}" ] && v port )
@@ -173,7 +176,13 @@ else
 fi
 if [ -d "$APP_DIR" ]; then
   if id "$SVC_USER" >/dev/null 2>&1 && runuser -u "$SVC_USER" -- test -w "$APP_DIR/server/src"; then
-    BAD "user '$SVC_USER' SỬA ĐƯỢC mã server: kẻ chiếm được tiến trình sẽ cài mã lại được. Sửa: sudo chown -R root:root $APP_DIR"
+    msg="user '$SVC_USER' là chủ thư mục mã server. Sửa: sudo chown -R root:root $APP_DIR"
+    if [ "$(systemctl show -p ProtectSystem --value "$SERVICE" 2>/dev/null)" = "strict" ] \
+       && ! systemctl show -p ReadWritePaths --value "$SERVICE" 2>/dev/null | tr ' ' '\n' | grep -q "^$APP_DIR"; then
+      WARN "$msg (systemd đang chặn ghi nên chưa nguy hiểm; chown để có thêm một lớp)"
+    else
+      BAD "$msg (kẻ chiếm được tiến trình sẽ sửa được mã)"
+    fi
   else
     OK "user '$SVC_USER' không sửa được mã server"
   fi
