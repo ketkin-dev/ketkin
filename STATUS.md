@@ -1,5 +1,15 @@
 # Két Kín - trang thái ban chay
 
+## v34 (2026-12-05) — vá lỗ hổng trong công cụ build (npm audit fix)
+- `npm audit fix` (không `--force`): 6 lỗ hổng (2 trung bình, 4 cao) trong công cụ build
+  (`browserslist`, `brace-expansion`, `@babel/core`…) → 0. Chỉ đổi `package-lock.json`,
+  không đổi khoảng phiên bản trong `package.json`. Nay dùng vite 8.4.1, react 19.2.6.
+- Server: `npm audit` 0 lỗ hổng, không phải sửa.
+- Kiểm tra: build sạch, build 2 lần ra cùng root, `verify-release` khớp 92/92, giấy phép
+  vẫn đều tương thích AGPL, eslint không thêm lỗi mới, app chạy lại mở két và hiện đúng
+  mã tài khoản, không lỗi console.
+- Root mới: `b3e3d00f…fb6f` (92 file).
+
 ## v33 (2026-12-05) — đăng nhập bằng cặp khóa sinh từ 12 từ (ketkin-auth/1)
 - Tài khoản server = khóa công khai Ed25519 sinh từ 12 từ; `accountId` = SHA-256 của nó.
   Dẫn khóa: BIP39 seed → HKDF-SHA256 ("ketkin", "ketkin/auth-ed25519/v1") → Ed25519.
