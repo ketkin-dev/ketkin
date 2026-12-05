@@ -230,7 +230,7 @@ h1, h2, h3, h4 {
   }
   .btn-primary {
     background: var(--gradient-primary);
-    color: #041a15;
+    color: var(--c-on-primary);
     font-weight: 600;
     box-shadow: 0 6px 24px rgba(var(--c-glow-rgb), 0.22);
   }

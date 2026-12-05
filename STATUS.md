@@ -1,5 +1,18 @@
 # Két Kín - trang thái ban chay
 
+## v40 (2026-12-05) — trang giới thiệu thật
+- Mở ketkin.app bằng trình duyệt lần đầu → trang giới thiệu; nút "Mở két" / "Dùng ngay trên
+  trình duyệt" vào app, nút "Giới thiệu" quay lại (két đang mở không bị khóa khi qua lại).
+  Mở trong Telegram, hoặc trình duyệt đã có két → vào thẳng app. Không đụng tới
+  location.hash (sync.ts còn đọc initData ở đó).
+- Nội dung viết theo đúng app + server đang chạy: cách hoạt động (12 từ, mật khẩu theo máy,
+  mã hóa trước khi lưu, đồng bộ), server giữ gì / không giữ gì (không ID Telegram, không ghi
+  IP; nói rõ server vẫn thấy IP lúc kết nối), bảng mất gì thì sao, cách tự kiểm chứng (mã
+  nguồn, mã băm, góc nhìn server), giới hạn 300MB/file, 2GB/tài khoản. Có tiếng Anh.
+- Logo trên thanh đầu; nút chính dùng màu chữ theo từng nền.
+- Thử: nền sáng/tối, máy tính và điện thoại (375px), giả lập mở từ Telegram.
+- Root mới: `507ed09a7bd4ad336a1190e0dd25acd74eb382cf993cbbe05c37ebbb1087ac5e` (92 file).
+
 ## v39 (2026-12-05) — nền tối theo màu logo
 - Nền tối đổi từ đen + xanh bạc hà sang đúng bảng màu của logo: nền xanh rêu `#082c1d`,
   nút/nhấn xanh lá như thân két `#7cc45c`, chữ và viền màu kem như giấy/bản lề `#f0eac1`,
@@ -336,7 +349,7 @@ Chi tiết, header host, quy trình công bố và giới hạn: `RELEASE.md`.
 - Server vẫn còn thấy: vaultId + phần đầu mở két, thời điểm tạo két, số lần ghi (rev),
   số blob + kích thước đã làm tròn, thời điểm tải lên. Mốc rev nằm ở máy: máy mới / xóa
   dữ liệu trình duyệt thì chưa có mốc để so (lần mở đầu tiên tin bản server đưa).
-- Sửa luôn `.claude/launch.json`: chạy Vite từ trong thư mục dự án (trước đây chạy từ
+- Sửa luôn cấu hình chạy thử trên máy: chạy Vite từ trong thư mục dự án (trước đây chạy từ
   thư mục cha nên Tailwind không quét thấy `src/` → trang dev mất hết style).
 
 ## v24 (2026-12-04) — server chống xóa/ghi đè bằng token + CSP + font tự host
