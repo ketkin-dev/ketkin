@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Download, Loader2, ShieldCheck, AlertTriangle, Check } from 'lucide-react';
+import { Download, Loader2, ShieldCheck, AlertTriangle, Check, ArrowLeft } from 'lucide-react';
 import { openHandoff, parseHandoffHash, type HandoffFile } from '../lib/handoff';
 import { dropHandoff, fetchHandoff } from '../lib/sync';
+import { BOT_URL } from './Landing';
 
 /**
  * Trang /dl — mở trong Chrome / Safari từ KetKin trên điện thoại (Telegram không cho web app tải
@@ -123,12 +124,20 @@ export default function Handoff({ lang }: { lang: 'vi' | 'en' }) {
             </div>
             <p className="mt-4 text-[0.74rem] leading-snug text-text-dark">
               {t(
-                'File nằm trong thư mục Download (Tải về) của điện thoại. Xong thì đóng trang này và quay lại Telegram.',
-                "Files go to your phone's Download folder. When done, close this page and go back to Telegram."
+                'File nằm trong thư mục Download (Tải về) của điện thoại.',
+                "Files go to your phone's Download folder."
               )}
             </p>
           </>
         )}
+
+        {/* về lại Telegram: KetKin vẫn mở sẵn ở đó (mở trình duyệt không đóng Mini App) */}
+        <a
+          href={BOT_URL}
+          className="kk-pill-btn mt-5 h-auto w-full justify-center py-3 text-[0.9rem] no-underline"
+        >
+          <ArrowLeft size={17} /> {t('Quay lại KetKin trong Telegram', 'Back to KetKin in Telegram')}
+        </a>
       </div>
     </div>
   );

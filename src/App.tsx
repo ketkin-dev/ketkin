@@ -102,9 +102,10 @@ export default function App() {
           </button>
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             {!telegram &&
+              !onHandoffPage &&
               (view === 'landing' ? (
                 <button
-                  onClick={() => (onHandoffPage ? location.assign('/') : setView('app'))}
+                  onClick={() => setView('app')}
                   className="flex shrink-0 items-center gap-1 rounded-xl bg-primary-main px-3 py-1.5 text-[0.76rem] font-semibold text-[#04120c] transition hover:brightness-110"
                 >
                   {t('Mở két', 'Open vault')} <ArrowRight size={13} />
