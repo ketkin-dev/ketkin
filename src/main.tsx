@@ -13,13 +13,10 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import '@fontsource/jetbrains-mono/700.css'
 import './index.css'
+import { readTheme } from './lib/theme'
 
-// nền sáng là mặc định, khách đổi sang tối thì nhớ luôn cho lần sau
-try {
-  document.documentElement.dataset.theme = localStorage.getItem('ketkin.theme') === 'dark' ? 'dark' : 'light'
-} catch {
-  document.documentElement.dataset.theme = 'light'
-}
+// đặt giao diện trước khi vẽ lần đầu (khỏi nháy màu)
+document.documentElement.dataset.theme = readTheme()
 import App from './App.tsx'
 
 // Safari < 17.4 / Chrome < 119 vẫn chạy được (Telegram Mini App trên máy cũ)

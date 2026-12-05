@@ -1,5 +1,29 @@
 # Két Kín - trang thái ban chay
 
+## v43 (2026-12-05) — cầu nối Telegram, SECURITY.md, canh dịch vụ, dọn kho
+- `src/lib/telegram.ts`: cầu nối tối thiểu với Telegram Mini App, KHÔNG chép telegram-web-app.js
+  (128 KB, không ghi giấy phép, có đường cho web.telegram.org chèn CSS). Cùng giao thức gửi/nhận
+  như file gốc, nhưng postMessage chỉ tới / chỉ nhận từ https://web.telegram.org và bỏ qua
+  `set_custom_style`. Ngoài Telegram: không làm gì, không tạo `window.Telegram`.
+  - `web_app_ready` + `expand`, tắt vuốt xuống để đóng (7.7+), màu thanh tiêu đề / nền theo giao diện.
+  - Nút Back của Telegram = nút quay lại trong app (thu gọn mục xổ → thư mục cha → về két từ chi
+    tiết / cài đặt); hỏi lại trước khi đóng khi đang gõ dở hoặc đang gửi.
+  - Lần đầu mở trong Telegram: nền sáng/tối theo Telegram. Chỉ nhớ giao diện khi người dùng tự bấm
+    đổi (trước đây lưu ngay lần đầu, nên không bao giờ theo Telegram được).
+  - Thử: giả lập Telegram (proxy giả bắt sự kiện) trên bản dev và bản build có CSP: đủ sự kiện,
+    Back về đúng màn, hỏi-khi-đóng bật/tắt theo nháp, không lỗi console; mở thường thì cầu nối tắt.
+- `SECURITY.md` (vi + en): báo riêng qua GitHub private vulnerability reporting, phạm vi, điều cấm.
+- `.github/workflows/uptime.yml`: mỗi 30 phút gọi api.ketkin.app/healthz + ketkin.app; hỏng 3 lần liền
+  → mở issue, chạy lại → tự đóng.
+- `backup.sh`: tùy chọn báo về (healthchecks.io…) qua `/etc/ketkin/backup-ping-url`; thành công / `/fail`.
+  Đã thử với restic + curl giả: thành công, mã 3, backup hỏng, check hỏng, không có file.
+- Dọn: gỡ `tests/` (38 script puppeteer cho giao diện v8–v12, trỏ cứng chromium Linux, không còn
+  chạy — đã thử 3 cái đều lỗi) và `puppeteer-core`; README viết lại phần mở đầu, cấu trúc, kiểm thử.
+  eslint: còn 12 cảnh báo cũ trong AppProto.tsx (setState trong effect, thiếu deps) — sửa cần
+  kiểm thử giao diện, để sau.
+- Root mới: `58108512261e3443edfa169c7e2e3db33c8ea97ef1c6d4f1607823ed307d4983` (92 file); build lại
+  từ bản sao sạch ra cùng root.
+
 ## v42 (2026-12-05) — sao lưu ra ngoài server (Hetzner Storage Box)
 - `server/scripts/setup-backup.sh <u123456>` (chạy một lần): cài restic, khóa SSH riêng gắn lên
   Storage Box (mật khẩu Storage Box chỉ gõ một lần, không lưu), mật khẩu restic ngẫu nhiên ở

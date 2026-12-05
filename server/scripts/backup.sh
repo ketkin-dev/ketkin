@@ -11,8 +11,12 @@
 # bằng /etc/ketkin/restic-password, nên Storage Box không thấy cả tên file lẫn kích thước.
 #
 # Giữ bản 7 ngày gần nhất + 4 tuần → két người dùng xóa sẽ biến khỏi bản sao lưu sau tối đa ~5 tuần.
+#
+# Tùy chọn: đặt một địa chỉ "báo về" (vd healthchecks.io) vào /etc/ketkin/backup-ping-url (chmod 600).
+# Sao lưu xong thì gọi địa chỉ đó, hỏng thì gọi <địa chỉ>/fail; dịch vụ kia email cho bạn khi
+# hỏng hoặc khi quá hạn mà không thấy báo về (vd VPS sập hẳn).
 
-set -euo pipefail
+set -Eeuo pipefail  # -E: bẫy ERR (báo hỏng) chạy cả khi lỗi nằm trong hàm
 
 DATA_DIR="${KETKIN_DATA_DIR:-/opt/ketkin/data}"
 CONF_DIR="${KETKIN_CONF_DIR:-/etc/ketkin}"
@@ -34,8 +38,15 @@ for f in "$SSH_CONFIG" "$RESTIC_PASSWORD_FILE"; do
   [ -f "$f" ] || { echo "Thiếu $f: chạy setup-backup.sh trước."; exit 2; }
 done
 
+PING_URL=""
+if [ -s "$CONF_DIR/backup-ping-url" ]; then
+  PING_URL=$(tr -d ' \r\n' < "$CONF_DIR/backup-ping-url")
+fi
+ping_url() { [ -n "$PING_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL$1" || true; }
+
 case "${1:-run}" in
   run)
+    trap 'ping_url /fail' ERR
     echo "== sao lưu $DATA_DIR =="
     # mã 3 = có file biến mất giữa chừng (blob vừa bị dọn khỏi thùng rác…): bản vẫn được lưu
     rc=0
@@ -43,6 +54,7 @@ case "${1:-run}" in
     if [ "$rc" -eq 3 ]; then
       echo "lưu ý: vài file đổi/biến mất lúc đang sao lưu, bản vẫn được lưu"
     elif [ "$rc" -ne 0 ]; then
+      ping_url /fail
       exit "$rc"
     fi
     echo "== bỏ bản cũ (giữ 7 ngày + 4 tuần) =="
@@ -51,6 +63,8 @@ case "${1:-run}" in
     r check --read-data-subset=2%
     mkdir -p "$STAMP_DIR"
     date +%s > "$STAMP_DIR/last-success"
+    trap - ERR
+    ping_url ""
     echo "Xong."
     ;;
   snapshots)

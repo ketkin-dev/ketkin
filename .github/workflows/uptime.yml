@@ -1,0 +1,74 @@
+# Canh ketkin.app và api.ketkin.app còn sống. Chạy mỗi 30 phút (GitHub có thể trễ vài phút).
+# Hỏng 3 lần liền (cách nhau 1 phút) → mở issue "Dịch vụ KetKin không trả lời" (GitHub gửi email).
+# Chạy lại được → ghi chú và đóng issue đó.
+#
+# Lưu ý: kho công khai không có commit nào trong 60 ngày thì GitHub tự tắt lịch chạy;
+# khi đó vào tab Actions bật lại.
+
+name: Canh dịch vụ
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Kiểm tra
+        id: probe
+        run: |
+          probe() {
+            api=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://api.ketkin.app/healthz || true)
+            web=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://ketkin.app/ || true)
+            echo "api.ketkin.app/healthz: $api, ketkin.app: $web"
+            [ "$api" = "200" ] && [ "$web" = "200" ]
+          }
+          ok=0
+          for i in 1 2 3; do
+            if out=$(probe); then ok=1; echo "$out"; break; fi
+            echo "lần $i: $out"
+            if [ "$i" -lt 3 ]; then sleep 60; fi
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "detail=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Mở / đóng issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OK: ${{ steps.probe.outputs.ok }}
+          DETAIL: ${{ steps.probe.outputs.detail }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Dịch vụ KetKin không trả lời'
+          num=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ "$OK" = "1" ]; then
+            if [ -n "$num" ]; then
+              gh issue comment "$num" --body "Đã chạy lại lúc $now. $RUN_URL"
+              gh issue close "$num"
+            fi
+            exit 0
+          fi
+          body="Không trả lời 3 lần liền lúc $now: $DETAIL
+
+          Chi tiết: $RUN_URL
+
+          Xem trên VPS: systemctl status ketkin-api caddy; journalctl -u ketkin-api -n 50"
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+          exit 1

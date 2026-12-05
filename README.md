@@ -1,7 +1,8 @@
-# Két Kín — bản v12
+# KetKin — két kín mã hóa đầu-cuối
 
-Két cá nhân mã hóa đầu-cuối, chạy hoàn toàn phía trình duyệt (không có backend).
-Toàn bộ dữ liệu được mã hóa trên máy người dùng trước khi lưu; khóa không rời khỏi máy.
+Két cá nhân mã hóa đầu-cuối, dùng trong Telegram (Mini App) và trên trình duyệt: https://ketkin.app.
+Toàn bộ dữ liệu được mã hóa trên máy người dùng trước khi lưu; khóa không rời khỏi máy. Server
+(`server/`) chỉ giữ bản đã mã hóa để dùng nhiều máy — không có nó app vẫn chạy một mình.
 
 ## Chạy thử
 
@@ -48,25 +49,31 @@ vào `vite.config.ts` rồi build lại.
 
 ```
 src/
-  main.tsx              điểm vào, set theme sáng/tối, polyfill cho máy cũ
-  App.tsx               thanh trên cùng (ngôn ngữ, sáng/tối) + gắn app
+  main.tsx              điểm vào: chọn nền sáng/tối trước khi vẽ, polyfill cho máy cũ
+  App.tsx               thanh trên cùng (ngôn ngữ, sáng/tối) + trang giới thiệu / app
   index.css             toàn bộ CSS + biến màu cho light/dark
   components/
-    AppProto.tsx        app két chính (danh sách, thư mục, hàng chờ, tìm, chọn, xuất, cài đặt...)
+    Landing.tsx         trang giới thiệu (khách mở bằng trình duyệt lần đầu)
+    AppProto.tsx        app két (danh sách, thư mục, hàng chờ, tìm, chọn, xuất, cài đặt...)
   lib/
     crypto.ts           Argon2id (+ PBKDF2 cũ để mở két cũ), AES-GCM, seed 12 từ
-    vaultStore.ts       toàn bộ logic két: thư mục, item, file, khóa/mở, mật khẩu máy, xuất, xóa
+    vaultStore.ts       logic két: thư mục, item, file, khóa/mở, mật khẩu máy, xuất, xóa
+    identity.ts         khóa đăng nhập Ed25519 sinh từ 12 từ (ketkin-auth/1)
+    sync.ts             đồng bộ với server (chỉ bật khi build có VITE_API_ORIGIN)
     draftStore.ts       lưu nháp hàng chờ xuống IndexedDB
+    telegram.ts         cầu nối tối thiểu với Telegram Mini App (thay cho telegram-web-app.js)
+    theme.ts, i18n.ts, project.ts
 public/                 favicon, tài nguyên tĩnh
+deploy/_headers         header cho Cloudflare Pages (RELEASE.md, mục 3)
 dist/                   bản build (không đưa vào git — tự build lại)
 release/                danh sách mã băm của bản build gần nhất (RELEASE.md)
 scripts/                verify-release.mjs, check-licenses.mjs
 verify/                 trang kiểm tra mã băm độc lập (không nằm trong bản build)
-tests/                  script kiểm thử tự động (puppeteer)
+server/                 backend Node: đăng nhập bằng chữ ký khóa sinh từ 12 từ, lưu vault/blob
+                        đã mã hóa; scripts/ có test-auth, kiểm tra VPS, sao lưu (server/README.md)
+.github/workflows/      verify-live.yml: mỗi 6 giờ so https://ketkin.app với mã nguồn
 STATUS.md               nhật ký từng bản và những gì đã kiểm chứng
-server/                 backend Node riêng: đăng nhập bằng chữ ký khóa sinh từ 12 từ + lưu
-                        vault/blob đã mã hóa theo mã tài khoản (xem server/README.md)
-src/lib/sync.ts         đồng bộ với server (chỉ bật khi build có VITE_API_ORIGIN)
+SECURITY.md             cách báo lỗ hổng bảo mật
 ```
 
 ## Dữ liệu nằm ở đâu
@@ -129,15 +136,12 @@ trên máy bạn.
 
 ## Kiểm thử
 
-`tests/` có script kiểm thử tự động bằng puppeteer (`verify-v8` … `verify-v12`,
-`test-*.mjs`). Chạy:
-
-```bash
-npm run preview -- --port 4173
-node tests/verify-v12.mjs            # hoặc TEST_URL=https://... node tests/verify-v12.mjs
-```
-
-Cần `puppeteer-core` (đã có trong devDependencies) và một bản Chromium/Chrome.
+- Server: `server/scripts/test-auth.mjs` — đăng nhập, đồng bộ, xóa tài khoản, giới hạn, chống
+  rollback (cách chạy: `server/README.md`, mục Kiểm thử).
+- Bản phát hành: `npm run build` rồi `node scripts/verify-release.mjs --dir dist` (build lại phải
+  ra đúng `release/`); GitHub Action `verify-live.yml` làm việc này và so cả https://ketkin.app.
+- Giao diện: chưa có bộ kiểm thử tự động. Bộ script puppeteer cũ (viết cho giao diện v8–v12,
+  không còn chạy được) đã gỡ ở v43; vẫn xem được trong lịch sử git.
 
 ## Nhật ký thay đổi
 
@@ -147,6 +151,10 @@ Xem `STATUS.md` — mỗi bản ghi rõ đã đổi gì và đã kiểm chứng 
 
 Mỗi bản build có danh sách mã băm và một root hash công bố được; ai cũng tự build lại
 và so được. Xem `RELEASE.md`. Rà giấy phép thư viện: `npm run check:licenses`.
+
+## Báo lỗ hổng bảo mật
+
+Báo riêng qua GitHub, đừng mở issue công khai — xem `SECURITY.md`.
 
 ## Giấy phép
 

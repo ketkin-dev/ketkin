@@ -36,7 +36,7 @@ app.use('/api/blobs', blobRoutes);
 
 app.use((req, res) => res.status(404).json({ error: 'not found' }));
 
-// eslint-disable-next-line no-unused-vars
+// Express chỉ coi là middleware xử lý lỗi khi có đủ 4 tham số, kể cả next không dùng
 app.use((err, req, res, next) => {
   console.error(err);
   if (!res.headersSent) res.status(500).json({ error: 'internal error' });

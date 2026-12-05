@@ -137,6 +137,9 @@ bash /opt/ketkin/app/server/scripts/setup-backup.sh u123456
   mà không có mật khẩu này thì bản sao lưu vô dụng.
 - Server bị chiếm thì kẻ tấn công xóa được kho restic qua khóa SSH; snapshot tự động của
   Storage Box (bật trên console) thì không — đó là lớp giữ lại.
+- Báo về (tùy chọn): ghi một địa chỉ kiểu healthchecks.io vào `/etc/ketkin/backup-ping-url`
+  (`chmod 600`). Sao lưu xong gọi địa chỉ đó, hỏng gọi `<địa chỉ>/fail`; dịch vụ kia email khi
+  hỏng hoặc khi quá hạn không thấy báo (VPS sập hẳn). Dịch vụ đó chỉ thấy IP của VPS và giờ chạy.
 
 Kiểm tra / dùng:
 

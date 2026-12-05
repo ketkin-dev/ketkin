@@ -55,6 +55,7 @@ import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
+import { tg } from '../lib/telegram';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
 
@@ -2600,6 +2601,27 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       : screen === 'welcome' || screen === 'unlock' || screen === 'seed' || screen === 'deviceTrust'
         ? undefined
         : () => setScreen(screen === 'detail' ? 'vault' : 'vault');
+
+  // nút Back trên thanh tiêu đề Telegram: làm đúng như nút quay lại trong app
+  // (thu gọn mục đang xổ → về thư mục cha / về két từ chi tiết, cài đặt)
+  const tgBack = expandedId
+    ? () => setExpandedId(null)
+    : screen === 'detail' || screen === 'settings' || (screen === 'vault' && currentFolder)
+      ? backAction
+      : undefined;
+  const tgBackRef = useRef(tgBack);
+  useEffect(() => {
+    tgBackRef.current = tgBack;
+  });
+  useEffect(() => tg.onBackButton(() => tgBackRef.current?.()), []);
+  const tgBackVisible = !!tgBack;
+  useEffect(() => {
+    tg.setBackButton(tgBackVisible);
+  }, [tgBackVisible]);
+  // đang gõ dở chưa đưa vào hàng chờ / đang gửi → Telegram hỏi lại trước khi đóng app
+  useEffect(() => {
+    tg.setClosingConfirmation(hasTextDraft || !!busy);
+  }, [hasTextDraft, busy]);
 
   return (
     <div className="relative mx-auto flex h-full w-full max-w-[1400px] flex-col px-3 py-3 sm:px-6 sm:py-4">

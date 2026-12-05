@@ -3,23 +3,26 @@ import { Sun, Moon, ArrowRight, Info } from 'lucide-react';
 import AppProto from './components/AppProto';
 import Landing from './components/Landing';
 import { setLibLang } from './lib/i18n';
+import { inTelegram as openedInTelegram, tg } from './lib/telegram';
+import { readTheme, type Theme } from './lib/theme';
 
-type Theme = 'light' | 'dark';
 type Lang = 'vi' | 'en';
 type View = 'landing' | 'app';
 
 /**
- * Mở trong Telegram (Mini App) → vào thẳng app. Telegram gửi initData qua #tgWebAppData
- * (hoặc SDK nếu có). KHÔNG đổi location.hash ở đâu cả: lib/sync.ts còn đọc initData ở đó
- * lúc tạo tài khoản.
+ * Mở trong Telegram (Mini App) → vào thẳng app. Telegram gửi initData qua #tgWebAppData.
+ * KHÔNG đổi location.hash ở đâu cả: lib/sync.ts còn đọc initData ở đó lúc tạo tài khoản.
  */
 function inTelegram(): boolean {
-  try {
-    const sdk = (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData;
-    return !!sdk || /(^|[#&])tgWebApp/.test(location.hash);
-  } catch {
-    return false;
-  }
+  return openedInTelegram;
+}
+
+/** Màu thật của một biến CSS / nền trang, dạng #rrggbb (Telegram chỉ nhận dạng này). */
+function cssHex(value: string): string {
+  const v = value.trim();
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v;
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v);
+  return m ? '#' + m.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, '0')).join('') : '';
 }
 
 /** Trình duyệt đã có két (người quay lại) → vào thẳng app; khách mới → trang giới thiệu. */
@@ -41,17 +44,13 @@ function readLang(): Lang {
   }
 }
 
-function readTheme(): Theme {
-  try {
-    return localStorage.getItem('ketkin.theme') === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
 function applyTheme(t: Theme) {
   document.documentElement.dataset.theme = t;
   document.documentElement.style.colorScheme = t;
+}
+
+/** Chỉ nhớ khi người dùng tự chọn; chưa chọn thì lần sau vẫn theo Telegram / mặc định. */
+function saveTheme(t: Theme) {
   try {
     localStorage.setItem('ketkin.theme', t);
   } catch {
@@ -69,7 +68,14 @@ export default function App() {
   const t = (vi: string, en: string) => (lang === 'en' ? en : vi);
 
   useEffect(() => {
+    tg.start();
+  }, []);
+
+  useEffect(() => {
     applyTheme(theme);
+    // thanh tiêu đề + nền của Telegram theo màu giao diện app
+    const css = getComputedStyle(document.documentElement);
+    tg.setColors(cssHex(css.getPropertyValue('--c-surface-deep')), cssHex(css.getPropertyValue('--c-body')));
   }, [theme]);
 
   useEffect(() => {
@@ -122,7 +128,11 @@ export default function App() {
               {lang === 'vi' ? 'VI' : 'EN'}
             </button>
             <button
-              onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+              onClick={() => {
+                const next = theme === 'light' ? 'dark' : 'light';
+                saveTheme(next);
+                setTheme(next);
+              }}
               className="flex shrink-0 items-center gap-1.5 rounded-xl border border-line bg-well-soft px-2.5 py-1.5 text-[0.76rem] text-text-main transition hover:bg-chip"
               title={theme === 'light' ? t('Đổi sang nền tối', 'Switch to dark background') : t('Đổi sang nền sáng', 'Switch to light background')}
               aria-label={theme === 'light' ? t('Đổi sang nền tối', 'Switch to dark background') : t('Đổi sang nền sáng', 'Switch to light background')}
