@@ -18,6 +18,10 @@ import { readTheme } from './lib/theme'
 // đặt giao diện trước khi vẽ lần đầu (khỏi nháy màu)
 document.documentElement.dataset.theme = readTheme()
 import App from './App.tsx'
+import { installTypingMode } from './lib/typingMode'
+
+// điện thoại: bàn phím mở thì gọn bố cục để ô đang gõ rộng hơn
+installTypingMode()
 
 // Safari < 17.4 / Chrome < 119 vẫn chạy được (Telegram Mini App trên máy cũ)
 if (typeof Promise.withResolvers !== 'function') {

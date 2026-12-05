@@ -487,3 +487,11 @@ h1, h2, h3, h4 {
   background-size: 26px 26px;
   mask-image: radial-gradient(70% 60% at 50% 0%, #000 0%, transparent 75%);
 }
+
+/* điện thoại đang gõ (lib/typingMode.ts): ẩn phần phụ, nới ô soạn */
+[data-typing] .hide-typing {
+  display: none !important;
+}
+[data-typing] .typing-grow {
+  height: 11rem;
+}

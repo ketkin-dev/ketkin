@@ -1,5 +1,20 @@
 # Két Kín - trang thái ban chay
 
+## v44 (2026-12-05) — bàn phím mở thì nhường chỗ cho ô gõ
+- Phản hồi khi thử trên điện thoại thật (Telegram Android): gõ ghi chú thì bàn phím chiếm nửa màn,
+  phần còn lại bị thanh KETKIN, thanh công cụ két, "Xem góc nhìn server" và link mã nguồn chiếm
+  gần hết — ô gõ chỉ thấy 1–2 dòng.
+- `src/lib/typingMode.ts`: màn cảm ứng + con trỏ trong ô chữ → `<html data-typing>`; CSS ẩn các phần
+  `.hide-typing` (thanh trên cùng, thanh công cụ két, nút dưới đáy, nút góc nhìn server, link mã
+  nguồn) và nới ô soạn ghi chú lên 11rem (`.typing-grow`). Rời ô: trả lại sau 300 ms (cú chạm vào
+  "Thêm vào hàng chờ" không bị trượt). Android ẩn bàn phím bằng nút Back mà ô vẫn giữ con trỏ:
+  thấy khung nhìn cao lại thì bỏ con trỏ khỏi ô. Ô tìm kiếm nằm trong thanh công cụ nên không bật
+  chế độ này. Máy tính không đổi gì.
+- Thử trên khung 400×640 giả lập cảm ứng: mở ô soạn → bàn phím (thu còn 400×360) → chỉ còn tiêu đề
+  "Két" + ô soạn; gõ, bấm "Thêm ghi chú vào hàng chờ" → vào hàng chờ đúng; bàn phím ẩn → bố cục trở lại,
+  nháp còn nguyên.
+- Root: `975522c4bbfc644fbaf791b40618760be8c42503653cba105ab92883e1d52912`
+
 ## v43b (2026-12-05) — kiểm tra tự động không còn làm hỏng bộ đệm Cloudflare
 - Sự cố: đẩy v43 lên, job "So ketkin.app" trên GitHub tải `assets/index-Dn6WtDDG.js` lúc Cloudflare
   Pages chưa deploy xong. Pages trả index.html (HTTP 200) cho đường dẫn chưa có, kèm header

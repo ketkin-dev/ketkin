@@ -3107,7 +3107,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {/* breadcrumb + thanh thao tác: cố định ở đầu khi cuộn, không bị đẩy lên.
                         -top-4 bù đúng lề trong py-4 của khung cuộn: top-0 làm thanh này trượt xuống
                         16px và che mép trên của mục đầu danh sách */}
-                    <div className="sticky -top-4 z-20 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
+                    <div className="hide-typing sticky -top-4 z-20 -mx-4 -mt-4 bg-surface-deep px-4 pb-1 pt-4">
                     {/* breadcrumb: chỉ hiện khi đang ở trong thư mục con */}
                     <div
                       className={`mb-3 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[0.76rem] font-medium ${
@@ -3945,7 +3945,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     )}
 
                     {!selectMode && (
-                    <div className="sticky bottom-0 z-10 -mx-4 mt-auto grid grid-cols-3 gap-2 border-t border-line bg-surface-deep/95 px-4 py-3 backdrop-blur">
+                    <div className="hide-typing sticky bottom-0 z-10 -mx-4 mt-auto grid grid-cols-3 gap-2 border-t border-line bg-surface-deep/95 px-4 py-3 backdrop-blur">
                       <button
                         className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent/30 bg-accent/[0.07] px-2 py-2.5 text-[0.78rem] font-medium text-accent-light transition hover:bg-accent/[0.12]"
                         onClick={() => {
@@ -4071,7 +4071,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         )}
                         <textarea
                           autoFocus={addType !== 'credential'}
-                          className={`${inputCls} h-24 resize-none`}
+                          className={`${inputCls} typing-grow h-24 resize-none`}
                           value={noteDraft}
                           onChange={(e) => setNoteDraft(e.target.value)}
                           placeholder={
@@ -4778,7 +4778,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
           <button
             onClick={() => setShowServer((v) => !v)}
-            className="mx-auto mt-3 flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[0.7rem] text-text-dark transition hover:text-text-light"
+            className="hide-typing mx-auto mt-3 flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[0.7rem] text-text-dark transition hover:text-text-light"
           >
             <Server size={12} /> {showServer ? t('Ẩn góc nhìn server', 'Hide server view') : t('Xem góc nhìn server', 'View server-side data')}
           </button>
@@ -4788,7 +4788,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             href={SOURCE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="mx-auto mt-2 flex w-fit items-center gap-1.5 text-[0.66rem] text-text-dark/80 underline decoration-line underline-offset-4 transition hover:text-text-light"
+            className="hide-typing mx-auto mt-2 flex w-fit items-center gap-1.5 text-[0.66rem] text-text-dark/80 underline decoration-line underline-offset-4 transition hover:text-text-light"
           >
             <CodeXml size={12} />
             {t(`Mã nguồn mở (${LICENSE_NAME}) — ai cũng kiểm tra được`, `Open source (${LICENSE_NAME}) — anyone can check it`)}
