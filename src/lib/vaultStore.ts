@@ -620,17 +620,88 @@ export async function setDevicePassword(vaultId: string, password: string): Prom
     createdAt: Date.now(),
     ...(authSecret && dekKey ? { authWrap: await seal(dekKey, authSecret, authAad(vaultId)) } : {}),
   });
-  pendingDekRaw = null;
+  clearPendingDek();
 }
 
 /** Bỏ qua việc đặt mật khẩu cho máy này — lần sau vẫn phải mở bằng seed, không sao cả. */
 export function skipDevicePassword(): void {
+  clearPendingDek();
+}
+
+function clearPendingDek(): void {
+  pendingDekRaw?.fill(0);
   pendingDekRaw = null;
+}
+
+/** Mật khẩu hiện tại / 12 từ đưa ra khi đổi mật khẩu không đúng. */
+export class WrongProofError extends Error {
+  readonly kind: 'password' | 'seed';
+  constructor(kind: 'password' | 'seed') {
+    super(
+      kind === 'password'
+        ? tr('Mật khẩu hiện tại không đúng.', 'The current password is wrong.')
+        : tr('12 từ không đúng với két này.', 'These 12 words do not match this vault.')
+    );
+    this.name = 'WrongProofError';
+    this.kind = kind;
+  }
+}
+
+/**
+ * Đổi (hoặc đặt) mật khẩu của MÁY NÀY. Két đang mở thôi chưa đủ: phải chứng minh lại bằng
+ * mật khẩu hiện tại của máy này, hoặc bằng 12 từ (quên mật khẩu / máy chưa đặt mật khẩu) —
+ * người cầm được máy đang mở két không tự đổi mật khẩu để chiếm máy được.
+ * Chỉ bọc lại DEK bằng mật khẩu mới trong DeviceTrust: DEK, dữ liệu, 12 từ và bản trên
+ * server không đổi; mật khẩu cũ hết tác dụng ngay; máy khác giữ mật khẩu riêng của chúng.
+ */
+export async function changeDevicePassword(
+  meta: VaultRecord,
+  proof: { password: string } | { seed: string },
+  newPassword: string
+): Promise<void> {
+  if (!dekKey) throw new Error(tr('Két đang khóa — mở két trước.', 'The vault is locked — unlock it first.'));
+  const kind = 'password' in proof ? 'password' : 'seed';
+  let dekRaw: Uint8Array;
+  if ('password' in proof) {
+    const trust = await getDeviceTrust(meta.vaultId);
+    if (!trust) throw new DeviceNotTrustedError();
+    try {
+      ({ dekRaw } = await unwrapByPassword(proof.password, fromB64(trust.salt), trust.wrapPw, !trust.pwKdf));
+    } catch {
+      throw new WrongProofError(kind);
+    }
+  } else {
+    try {
+      dekRaw = await dekFromSeed(meta, proof.seed);
+    } catch {
+      throw new WrongProofError(kind);
+    }
+  }
+  try {
+    // khóa vừa mở ra phải đúng là khóa của két đang mở — không bao giờ bọc nhầm khóa khác
+    try {
+      await gcmDecrypt(dekKey, await gcmEncrypt(await importDekKey(dekRaw), randomBytes(16)));
+    } catch {
+      throw new WrongProofError(kind);
+    }
+    const saltPw = randomBytes(16);
+    const kekP = await kekFromPassword(canonicalPw(newPassword), saltPw);
+    await putDeviceTrust(meta.vaultId, {
+      salt: toB64(saltPw),
+      wrapPw: await gcmEncrypt(kekP, dekRaw),
+      pwKdf: KDF_PARAMS,
+      createdAt: Date.now(),
+      ...(authSecret ? { authWrap: await seal(dekKey, authSecret, authAad(meta.vaultId)) } : {}),
+    });
+    clearPendingDek();
+  } finally {
+    dekRaw.fill(0);
+  }
 }
 
 export function lock(): void {
   dekKey = null;
-  pendingDekRaw = null;
+  clearPendingDek();
   setAuthSecret(null);
   setIndex(null);
   indexRev = 0;
@@ -1342,20 +1413,34 @@ export async function unlockWithPassword(meta: VaultRecord, password: string): P
   throw new DeviceNotTrustedError();
 }
 
-export async function unlockWithSeed(meta: VaultRecord, seed: string): Promise<void> {
+/** Mở lớp bọc DEK bằng 12 từ (đúng thuật toán đã bọc: Argon2id + salt, hoặc bản cũ). */
+async function dekFromSeed(meta: VaultRecord, seed: string): Promise<Uint8Array> {
+  const kek =
+    !meta.seedKdf || !meta.saltSeed ? await legacyKekFromSeed(seed) : await kekFromSeed(seed, fromB64(meta.saltSeed));
+  return unwrapDekRaw(kek, meta.wrapSeed);
+}
+
+/**
+ * opts.resetPassword = "quên mật khẩu": máy đã có mật khẩu vẫn giữ DEK thô tạm trong RAM
+ * như máy mới, để UI hỏi đặt mật khẩu mới (setDevicePassword) — 12 từ vừa gõ là bằng chứng.
+ */
+export async function unlockWithSeed(
+  meta: VaultRecord,
+  seed: string,
+  opts: { resetPassword?: boolean } = {}
+): Promise<void> {
   const isLegacySeed = !meta.seedKdf || !meta.saltSeed;
-  const kek = isLegacySeed
-    ? await legacyKekFromSeed(seed)
-    : await kekFromSeed(seed, fromB64(meta.saltSeed as string));
-  const dekRaw = await unwrapDekRaw(kek, meta.wrapSeed);
+  const dekRaw = await dekFromSeed(meta, seed);
   dekKey = await importDekKey(dekRaw);
-  pendingDekRaw = null;
+  clearPendingDek();
   setAuthSecret(await deriveAuthSecret(seed));
 
   if (isLegacySeed) await migrateSeedKdf(dekRaw, seed);
 
   if (await hasDeviceTrust(meta.vaultId)) {
     await ensureAuthWrap(meta.vaultId);
+    if (opts.resetPassword) pendingDekRaw = dekRaw;
+    else dekRaw.fill(0);
     return;
   }
 
@@ -1375,6 +1460,8 @@ export async function unlockWithSeed(meta: VaultRecord, seed: string): Promise<v
       /* chưa dời được thì để lần sau — wrapPw cũ vẫn còn, không mất gì */
     }
     await ensureAuthWrap(meta.vaultId);
+    if (opts.resetPassword) pendingDekRaw = dekRaw;
+    else dekRaw.fill(0);
     return;
   }
 
@@ -1991,4 +2078,4 @@ export function fileKind(mime: string, name: string): 'image' | 'video' | 'audio
   return 'other';
 }
 
-export const MAX_FILE_SIZE = 300 * 1024 * 1024; // 300MB / file cho bản demo chạy trong máy
+export const MAX_FILE_SIZE = 300 * 1024 * 1024; // 300MB / file

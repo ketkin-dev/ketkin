@@ -580,6 +580,19 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // đặt mật khẩu cho máy này (sau khi mở bằng seed trên máy chưa từng đặt mật khẩu)
   const [devicePw, setDevicePw] = useState('');
   const [devicePw2, setDevicePw2] = useState('');
+  /** "Quên mật khẩu": mở bằng 12 từ rồi đặt mật khẩu mới cho máy đã có mật khẩu */
+  const [pwReset, setPwReset] = useState(false);
+
+  // Cài đặt → mật khẩu máy này (đổi / đặt). null = chưa biết máy có mật khẩu chưa.
+  const [deviceHasPw, setDeviceHasPw] = useState<boolean | null>(null);
+  const [cpOpen, setCpOpen] = useState(false);
+  const [cpMode, setCpMode] = useState<'pw' | 'seed'>('pw');
+  const [cpCur, setCpCur] = useState('');
+  const [cpSeed, setCpSeed] = useState('');
+  const [cpNew, setCpNew] = useState('');
+  const [cpNew2, setCpNew2] = useState('');
+  const [cpErr, setCpErr] = useState('');
+  const [cpBusy, setCpBusy] = useState(false);
 
   // add
   const [addType, setAddType] = useState<'note' | 'credential'>('note');
@@ -1545,7 +1558,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setError('');
     try {
       if (unlockMode === 'pw') await V.unlockWithPassword(rec, unlockPw);
-      else await V.unlockWithSeed(rec, unlockSeed);
+      else await V.unlockWithSeed(rec, unlockSeed, { resetPassword: pwReset });
       setUnlockPw('');
       setUnlockSeed('');
       await enterVault(false);
@@ -1591,6 +1604,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       await V.setDevicePassword(meta.vaultId, devicePw);
       setDevicePw('');
       setDevicePw2('');
+      if (pwReset) {
+        setPwReset(false);
+        setToast(t('Đã đổi mật khẩu cho máy này. Mật khẩu cũ không mở được két nữa.', 'Password changed for this device. The old password no longer opens the vault.'));
+      }
       await refresh();
       await restoreDrafts();
       setCurrentFolder(null);
@@ -1606,11 +1623,63 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     V.skipDevicePassword();
     setDevicePw('');
     setDevicePw2('');
+    setPwReset(false);
     setError('');
     await refresh();
     await restoreDrafts();
     setCurrentFolder(null);
     setScreen('vault');
+  }
+
+  function resetChangePw() {
+    setCpOpen(false);
+    setCpCur('');
+    setCpSeed('');
+    setCpNew('');
+    setCpNew2('');
+    setCpErr('');
+  }
+
+  /** Mở trang Cài đặt: hỏi trước máy này đã có mật khẩu chưa (đổi hay đặt mới). */
+  function openSettings() {
+    resetChangePw();
+    setDeviceHasPw(null);
+    if (meta) void V.hasDeviceTrust(meta.vaultId).then((has) => {
+      setDeviceHasPw(has);
+      setCpMode(has ? 'pw' : 'seed');
+    });
+    setScreen('settings');
+  }
+
+  /** Cài đặt → đổi (hoặc đặt) mật khẩu máy này; chứng minh lại bằng mật khẩu hiện tại hoặc 12 từ. */
+  async function doChangePw() {
+    const rec = V.loadVault() ?? meta;
+    if (!rec || cpBusy) return;
+    const proofPw = cpMode === 'pw';
+    if (proofPw && !cpCur) return setCpErr(t('Nhập mật khẩu hiện tại.', 'Enter the current password.'));
+    if (!proofPw && !V.isValidSeedPhrase(cpSeed))
+      return setCpErr(t('12 từ không đúng. Kiểm tra lại thứ tự và chính tả.', 'The 12 words are incorrect. Check the order and spelling.'));
+    const issue = passwordIssue(cpNew);
+    if (issue) return setCpErr(issue);
+    if (cpNew !== cpNew2) return setCpErr(t('Hai lần nhập mật khẩu mới không khớp.', 'The two new passwords don’t match.'));
+    if (proofPw && cpNew === cpCur) return setCpErr(t('Mật khẩu mới phải khác mật khẩu hiện tại.', 'The new password must differ from the current one.'));
+    setCpErr('');
+    setCpBusy(true);
+    try {
+      await V.changeDevicePassword(rec, proofPw ? { password: cpCur } : { seed: cpSeed }, cpNew);
+      const had = deviceHasPw;
+      resetChangePw();
+      setDeviceHasPw(true);
+      setCpMode('pw');
+      setToast(
+        had
+          ? t('Đã đổi mật khẩu cho máy này. Máy khác vẫn dùng mật khẩu riêng của chúng.', 'Password changed for this device. Other devices keep their own passwords.')
+          : t('Đã đặt mật khẩu cho máy này.', 'Password set for this device.')
+      );
+    } catch (e) {
+      setCpErr(e instanceof V.WrongProofError ? e.message : t('Không đổi được mật khẩu. Thử lại.', 'Could not change the password. Try again.'));
+    }
+    setCpBusy(false);
   }
 
   async function doLock() {
@@ -1626,6 +1695,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     Sync.stopSync();
     V.lock();
     setRollback(null);
+    resetChangePw();
+    setPwReset(false);
     void clearClipboard(true);
     draftsReady.current = false;
     setMeta(V.loadVault());
@@ -1699,8 +1770,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (tooBig.length) {
       setError(
         t(
-          `${tooBig.length} file vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — bản demo chưa nhận file lớn hơn.`,
-          `${tooBig.length} file(s) exceed ${V.formatBytes(V.MAX_FILE_SIZE)} — this demo doesn't accept larger files.`
+          `${tooBig.length} file vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — mỗi file tối đa chừng đó.`,
+          `${tooBig.length} file(s) exceed ${V.formatBytes(V.MAX_FILE_SIZE)} — each file can be at most that size.`
         )
       );
     }
@@ -1959,8 +2030,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (file.size > V.MAX_FILE_SIZE) {
       setError(
         t(
-          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — bản demo chưa nhận.`,
-          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — this demo doesn't accept it.`
+          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — mỗi file tối đa chừng đó.`,
+          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — each file can be at most that size.`
         )
       );
       return;
@@ -1988,8 +2059,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (file.size > V.MAX_FILE_SIZE) {
       setError(
         t(
-          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — bản demo chưa nhận.`,
-          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — this demo doesn't accept it.`
+          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — mỗi file tối đa chừng đó.`,
+          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — each file can be at most that size.`
         )
       );
       return;
@@ -2028,8 +2099,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (file.size > V.MAX_FILE_SIZE) {
       setError(
         t(
-          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — bản demo chưa nhận.`,
-          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — this demo doesn't accept it.`
+          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — mỗi file tối đa chừng đó.`,
+          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — each file can be at most that size.`
         )
       );
       return;
@@ -2054,8 +2125,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (file.size > V.MAX_FILE_SIZE) {
       setError(
         t(
-          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — bản demo chưa nhận.`,
-          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — this demo doesn't accept it.`
+          `File vượt ${V.formatBytes(V.MAX_FILE_SIZE)} — mỗi file tối đa chừng đó.`,
+          `File exceeds ${V.formatBytes(V.MAX_FILE_SIZE)} — each file can be at most that size.`
         )
       );
       return;
@@ -2793,6 +2864,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       <button
                         onClick={() => {
                           setUnlockMode('pw');
+                          setPwReset(false);
                           setError('');
                         }}
                         className={`rounded-lg py-2 text-[0.78rem] font-medium transition ${
@@ -2827,9 +2899,31 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           data-lpignore="true"
                           data-1p-ignore
                         />
+                        {meta && (
+                          <button
+                            type="button"
+                            className="mt-1.5 text-[0.72rem] text-text-dark underline decoration-white/20 underline-offset-4 hover:text-text-light"
+                            onClick={() => {
+                              setUnlockMode('seed');
+                              setPwReset(true);
+                              setUnlockPw('');
+                              setError('');
+                            }}
+                          >
+                            {t('Quên mật khẩu?', 'Forgot the password?')}
+                          </button>
+                        )}
                       </Field>
                     ) : (
                       <Field label={t('12 từ khóa', '12 words')}>
+                        {pwReset && (
+                          <p className="mb-2 text-[0.74rem] leading-snug text-text-dark">
+                            {t(
+                              'Nhập 12 từ để mở két, rồi đặt mật khẩu mới cho máy này. Mật khẩu cũ sẽ hết tác dụng.',
+                              'Enter the 12 words to unlock, then set a new password for this device. The old password will stop working.'
+                            )}
+                          </p>
+                        )}
                         <textarea
                           className={`${inputCls} h-24 resize-none`}
                           value={unlockSeed}
@@ -2919,13 +3013,20 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </div>
                     </div>
                     <h2 className="mb-1 text-center font-title text-[1.05rem] font-semibold text-text-light">
-                      {t('Đặt mật khẩu cho máy này', 'Set a password for this device')}
+                      {pwReset
+                        ? t('Đặt mật khẩu mới cho máy này', 'Set a new password for this device')
+                        : t('Đặt mật khẩu cho máy này', 'Set a password for this device')}
                     </h2>
                     <p className="mb-5 text-center text-[0.78rem] leading-relaxed text-text-dark">
-                      {t(
-                        'Máy này chưa từng mở két bằng mật khẩu. Đặt 1 mật khẩu riêng cho máy này để lần sau không cần gõ lại 12 từ khóa — mật khẩu này chỉ lưu trên máy, không gửi đi đâu, và máy khác sẽ không tự dùng được nó.',
-                        'This device has never unlocked the vault with a password. Set one just for this device so you won’t need to retype the 12 words next time — it stays on this device only, is never sent anywhere, and other devices can’t use it automatically.'
-                      )}
+                      {pwReset
+                        ? t(
+                            'Két đã mở bằng 12 từ. Mật khẩu mới thay mật khẩu cũ trên máy này — mật khẩu cũ không mở được két nữa. Máy khác giữ mật khẩu riêng của chúng; dữ liệu và 12 từ không đổi.',
+                            'The vault is open with the 12 words. The new password replaces the old one on this device — the old one will no longer open the vault. Other devices keep their own passwords; your data and 12 words stay the same.'
+                          )
+                        : t(
+                            'Máy này chưa từng mở két bằng mật khẩu. Đặt 1 mật khẩu riêng cho máy này để lần sau không cần gõ lại 12 từ khóa — mật khẩu này chỉ lưu trên máy, không gửi đi đâu, và máy khác sẽ không tự dùng được nó.',
+                            'This device has never unlocked the vault with a password. Set one just for this device so you won’t need to retype the 12 words next time — it stays on this device only, is never sent anywhere, and other devices can’t use it automatically.'
+                          )}
                     </p>
                     <Field label={t('Mật khẩu cho máy này', 'Password for this device')}>
                       <input
@@ -2957,7 +3058,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       className="mt-4 w-full text-center text-[0.72rem] text-text-dark/70 underline decoration-white/20 underline-offset-4"
                       onClick={skipDeviceTrust}
                     >
-                      {t('Bỏ qua — lần sau vẫn mở bằng 12 từ khóa', 'Skip — you can still unlock with the 12 words next time')}
+                      {pwReset
+                        ? t('Bỏ qua — giữ mật khẩu cũ', 'Skip — keep the old password')
+                        : t('Bỏ qua — lần sau vẫn mở bằng 12 từ khóa', 'Skip — you can still unlock with the 12 words next time')}
                     </button>
                   </div>
                 )}
@@ -3056,7 +3159,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           </button>
                         )}
                         <button
-                          onClick={() => guardLeave(() => setScreen('settings'))}
+                          onClick={() => guardLeave(openSettings)}
                           className="vault-chip shrink-0"
                           title={t('Cài đặt', 'Settings')}
                           aria-label={t('Cài đặt', 'Settings')}
@@ -4185,6 +4288,114 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </div>
                     </section>
 
+                    <section className="mb-5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                        <Lock size={14} /> {t('Mật khẩu máy này', 'This device’s password')}
+                      </div>
+                      <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                        {deviceHasPw === false
+                          ? t(
+                              'Máy này chưa có mật khẩu — mỗi lần mở két phải gõ 12 từ. Đặt mật khẩu để lần sau mở nhanh hơn.',
+                              'This device has no password yet — every unlock needs the 12 words. Set one to unlock faster next time.'
+                            )
+                          : t(
+                              'Chỉ dùng để mở két trên máy này, không gửi đi đâu. Đổi ở đây không ảnh hưởng máy khác, dữ liệu hay 12 từ.',
+                              'Only unlocks the vault on this device and is never sent anywhere. Changing it here does not affect other devices, your data or the 12 words.'
+                            )}
+                      </p>
+                      {!cpOpen ? (
+                        <button
+                          className="vault-chip disabled:opacity-60"
+                          disabled={deviceHasPw === null}
+                          onClick={() => {
+                            setCpOpen(true);
+                            setCpErr('');
+                          }}
+                        >
+                          <KeyRound size={12} /> {deviceHasPw === false ? t('Đặt mật khẩu', 'Set a password') : t('Đổi mật khẩu', 'Change password')}
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-line bg-well-soft p-3">
+                          {cpMode === 'pw' ? (
+                            <Field label={t('Mật khẩu hiện tại', 'Current password')}>
+                              <input
+                                className={inputCls}
+                                type="password"
+                                value={cpCur}
+                                onChange={(e) => setCpCur(e.target.value)}
+                                autoComplete="current-password"
+                                data-lpignore="true"
+                                data-1p-ignore
+                              />
+                              <button
+                                type="button"
+                                className="mt-1.5 text-[0.7rem] text-text-dark underline decoration-white/20 underline-offset-4 hover:text-text-light"
+                                onClick={() => {
+                                  setCpMode('seed');
+                                  setCpCur('');
+                                  setCpErr('');
+                                }}
+                              >
+                                {t('Quên mật khẩu hiện tại? Dùng 12 từ', 'Forgot the current password? Use the 12 words')}
+                              </button>
+                            </Field>
+                          ) : (
+                            <Field label={t('12 từ khóa (để xác nhận là bạn)', '12 words (to confirm it’s you)')}>
+                              <textarea
+                                className={`${inputCls} h-20 resize-none`}
+                                value={cpSeed}
+                                onChange={(e) => setCpSeed(e.target.value)}
+                                placeholder={t('từ 1 từ 2 từ 3 …', 'word 1 word 2 word 3 …')}
+                              />
+                              {deviceHasPw && (
+                                <button
+                                  type="button"
+                                  className="mt-1.5 text-[0.7rem] text-text-dark underline decoration-white/20 underline-offset-4 hover:text-text-light"
+                                  onClick={() => {
+                                    setCpMode('pw');
+                                    setCpSeed('');
+                                    setCpErr('');
+                                  }}
+                                >
+                                  {t('Dùng mật khẩu hiện tại', 'Use the current password')}
+                                </button>
+                              )}
+                            </Field>
+                          )}
+                          <Field label={t('Mật khẩu mới', 'New password')}>
+                            <input
+                              className={inputCls}
+                              type="password"
+                              value={cpNew}
+                              onChange={(e) => setCpNew(e.target.value)}
+                              autoComplete="new-password"
+                            />
+                          </Field>
+                          <PwRules value={cpNew} t={t} />
+                          <Field label={t('Nhập lại mật khẩu mới', 'Confirm the new password')}>
+                            <input
+                              className={inputCls}
+                              type="password"
+                              value={cpNew2}
+                              onChange={(e) => setCpNew2(e.target.value)}
+                              onKeyDown={(e) => e.key === 'Enter' && void doChangePw()}
+                              autoComplete="new-password"
+                            />
+                          </Field>
+                          {cpErr && <p className="mb-2 text-[0.74rem] text-danger">{cpErr}</p>}
+                          <div className="grid grid-cols-2 gap-2">
+                            <button className={`${btnGhost} !py-2`} disabled={cpBusy} onClick={resetChangePw}>
+                              {t('Hủy', 'Cancel')}
+                            </button>
+                            <button className={`${btnPrimary} !py-2`} disabled={cpBusy} onClick={() => void doChangePw()}>
+                              {cpBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                              {cpBusy ? t('Đang lưu…', 'Saving…') : t('Lưu mật khẩu', 'Save password')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </section>
+
                     <section className="rounded-xl border border-danger/25 bg-danger/[0.04] p-3">
                       <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-danger">
                         <ShieldAlert size={14} /> {t('Vùng nguy hiểm', 'Danger zone')}
@@ -4563,8 +4774,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
           <p className="mt-3 hidden text-center text-[0.7rem] text-text-dark/70 lg:block">
             {t(
-              'Bản này lưu ciphertext trong máy bạn (metadata: localStorage · file: IndexedDB). Bản thật lưu trên server dưới dạng ciphertext để dùng nhiều máy.',
-              'This demo stores ciphertext on your device (metadata: localStorage · files: IndexedDB). A real deployment stores it as ciphertext on the server for multi-device use.'
+              'Mọi thứ được mã hóa trên máy này trước khi lưu. Server chỉ giữ bản mã hóa để bạn dùng nhiều máy — không đọc được gì.',
+              'Everything is encrypted on this device before it is stored. The server only keeps the encrypted copy so you can use several devices — it cannot read any of it.'
             )}
           </p>
         </div>
@@ -4602,10 +4813,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             </pre>
 
             <div className="mt-3 rounded-xl border border-danger/20 bg-danger/[0.05] p-3 text-[0.74rem] leading-relaxed text-text-dark">
-              <span className="font-medium text-danger">{t('Thử phá xem:', 'Try to break it:')}</span>{' '}
+              <span className="font-medium text-danger">{t('Bị sửa là biết:', 'Tampering is detected:')}</span>{' '}
               {t(
-                'sửa 1 ký tự trong khối index đã lưu rồi mở lại két — két báo dữ liệu bị sửa (GCM phát hiện). File cũng vậy: sửa 1 byte trong 1 khối là khối đó không giải mã được.',
-                'change 1 character in the stored index block and reopen the vault — it reports the data was tampered with (GCM detects it). Files too: change 1 byte in a chunk and that chunk no longer decrypts.'
+                'ai sửa dù 1 ký tự trong chỉ mục két đã lưu (kể cả server) thì lần mở sau két báo dữ liệu bị sửa và không mở bản đó. File cũng vậy: 1 byte bị sửa trong 1 khối là khối đó không giải mã được.',
+                'if anyone (the server included) changes even 1 character of the stored vault index, the next unlock reports tampering and refuses that copy. Files too: 1 changed byte in a chunk and that chunk no longer decrypts.'
               )}
             </div>
           </div>

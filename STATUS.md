@@ -1,5 +1,25 @@
 # Két Kín - trang thái ban chay
 
+## v38 (2026-12-05) — đổi / quên mật khẩu; bỏ phần demo
+- Cài đặt → **Mật khẩu máy này**: đổi mật khẩu (nhập mật khẩu hiện tại, hoặc "Quên mật khẩu
+  hiện tại? Dùng 12 từ"); máy chưa có mật khẩu thì "Đặt mật khẩu" bằng 12 từ.
+- Màn mở khóa: **"Quên mật khẩu?"** → nhập 12 từ → đặt mật khẩu mới cho máy này (có thể bỏ
+  qua để giữ mật khẩu cũ).
+- `vaultStore.changeDevicePassword()`: két đang mở thôi chưa đủ, phải có mật khẩu hiện tại
+  hoặc 12 từ; kiểm khóa mở ra đúng là khóa két đang mở rồi mới bọc lại; giữ khóa đăng nhập;
+  xóa trắng khóa thô khỏi RAM sau khi dùng. `unlockWithSeed(..., {resetPassword})` cho luồng
+  quên mật khẩu. Không có gì gửi lên server, máy khác giữ mật khẩu riêng.
+- Bỏ trang "Demo kỹ thuật" (token bot giả, mô tả cũ không còn đúng) cùng InitDataDemo,
+  VaultDemo, demoData, các khối ui/ không dùng, hàm demo trong crypto.ts; tiêu đề trang và
+  các câu "bản demo" trong app đổi thành nội dung thật.
+- Kiểm tra: 19/19 phép thử logic (sai mật khẩu / sai 12 từ bị từ chối, mật khẩu cũ hết tác
+  dụng, két đang khóa không đổi được, khóa đăng nhập giữ nguyên, bản đồng bộ không chứa lớp
+  bọc mật khẩu); thử bằng giao diện cả "Quên mật khẩu?" lẫn Cài đặt → Đổi mật khẩu (sai mật
+  khẩu hiện tại bị báo lỗi, đúng thì đổi được, chỉ mật khẩu mới mở được két).
+- tsc sạch; eslint không thêm lỗi mới. Build lại 2 lần cùng root; `verify-release` khớp.
+- Root mới (bản chính thức, nối `https://api.ketkin.app`):
+  `4ace5a66d9f097d8a44b77b7361a092cb220e7e188f3b328386edb1c7fcb79b2` (92 file).
+
 ## v37 (2026-12-05) — đưa lên hạ tầng thật: api.ketkin.app + ketkin.app
 - API chạy trên VPS (Hetzner, Helsinki): Node 22 dưới systemd (user riêng, sandbox chặt,
   chỉ ghi được thư mục dữ liệu), Caddy làm HTTPS (Let's Encrypt) + HSTS, không ghi access

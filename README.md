@@ -49,18 +49,14 @@ vào `vite.config.ts` rồi build lại.
 ```
 src/
   main.tsx              điểm vào, set theme sáng/tối, polyfill cho máy cũ
-  App.tsx               trang giới thiệu + gắn app
+  App.tsx               thanh trên cùng (ngôn ngữ, sáng/tối) + gắn app
   index.css             toàn bộ CSS + biến màu cho light/dark
   components/
-    AppProto.tsx        app két chính (danh sách, thư mục, hàng chờ, tìm, chọn, xuất...)
-    VaultDemo.tsx       phần demo nhỏ trên trang giới thiệu
-    InitDataDemo.tsx    phần minh họa dữ liệu Telegram gửi lên
-    layout/, ui/        khối giao diện dùng lại
+    AppProto.tsx        app két chính (danh sách, thư mục, hàng chờ, tìm, chọn, xuất, cài đặt...)
   lib/
-    crypto.ts           PBKDF2, AES-GCM, seed 12 từ, wrap/unwrap DEK
-    vaultStore.ts       toàn bộ logic két: thư mục, item, file, khóa/mở, xuất, xóa
+    crypto.ts           Argon2id (+ PBKDF2 cũ để mở két cũ), AES-GCM, seed 12 từ
+    vaultStore.ts       toàn bộ logic két: thư mục, item, file, khóa/mở, mật khẩu máy, xuất, xóa
     draftStore.ts       lưu nháp hàng chờ xuống IndexedDB
-    demoData.ts         dữ liệu mẫu
 public/                 favicon, tài nguyên tĩnh
 dist/                   bản build (không đưa vào git — tự build lại)
 release/                danh sách mã băm của bản build gần nhất (RELEASE.md)
@@ -113,6 +109,9 @@ trên máy bạn.
   - Bọc bằng **mật khẩu** → `wrapPw`, nhưng lưu **riêng theo từng máy** (IndexedDB,
     `DeviceTrust`), **không bao giờ** nằm trong dữ liệu đồng bộ. Máy chưa từng "kích hoạt"
     (chưa đặt mật khẩu trên máy đó) thì mật khẩu không mở được — phải dùng seed trước.
+  - Đổi mật khẩu (Cài đặt → Mật khẩu máy này) hoặc quên mật khẩu (màn mở khóa → "Quên mật
+    khẩu?" → 12 từ): phải chứng minh lại bằng mật khẩu hiện tại hoặc 12 từ — két đang mở
+    thôi chưa đủ. Chỉ bọc lại DEK cho máy này; dữ liệu, 12 từ, server và máy khác không đổi.
   - Vì vậy: ai lấy được dữ liệu trên server + biết mật khẩu vẫn **không** mở được két từ
     máy khác — phải có đúng seed phrase. Mất máy thật (đã kích hoạt) + bị biết mật khẩu mới
     là bị lộ két trên đúng máy đó — đánh đổi này được báo rõ cho người dùng trong app.

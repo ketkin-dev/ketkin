@@ -6,7 +6,6 @@
 import { argon2id } from '@noble/hashes/argon2';
 import { generateMnemonic, validateMnemonic } from '@scure/bip39';
 import { wordlist as bip39Wordlist } from '@scure/bip39/wordlists/english';
-import { tr } from './i18n';
 
 const enc = new TextEncoder();
 
@@ -32,95 +31,15 @@ export function b64ToBytes(s: string): Uint8Array {
   return out;
 }
 
-export function b64ToHex(s: string): string {
-  return bytesToHex(b64ToBytes(s));
-}
-
-export function shortHex(hex: string, head = 10, tail = 6): string {
-  if (hex.length <= head + tail + 1) return hex;
-  return `${hex.slice(0, head)}…${hex.slice(-tail)}`;
-}
-
 export function randomBytes(n: number): Uint8Array {
   const b = new Uint8Array(n);
   crypto.getRandomValues(b);
   return b;
 }
 
-/** HMAC-SHA256 với key là chuỗi ASCII, trả về bytes */
-export async function hmacRaw(keyStr: string, msg: string): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(keyStr),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(msg));
-  return new Uint8Array(sig);
-}
-
-/** HMAC-SHA256 với key là bytes, trả về bytes */
-export async function hmacRawBytes(keyBytes: Uint8Array, msg: string): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    keyBytes as unknown as BufferSource,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(msg));
-  return new Uint8Array(sig);
-}
-
-export async function hmacHex(keyStr: string, msg: string): Promise<string> {
-  return bytesToHex(await hmacRaw(keyStr, msg));
-}
-
 export async function sha256Bytes(text: string): Promise<Uint8Array> {
   const d = await crypto.subtle.digest('SHA-256', enc.encode(text));
   return new Uint8Array(d);
-}
-
-/* ------------------------------------------------------------------ */
-/* Telegram initData                                                   */
-/* ------------------------------------------------------------------ */
-
-export const DEMO_BOT_TOKEN = '7290322358:AAH9x7K2_demo_token_khong_phai_token_that';
-
-export type InitFields = Record<string, string>;
-
-export function buildDataCheckString(fields: InitFields): string {
-  return Object.keys(fields)
-    .sort()
-    .map((k) => `${k}=${fields[k]}`)
-    .join('\n');
-}
-
-export function buildInitDataString(fields: InitFields, hash: string): string {
-  const params = Object.keys(fields)
-    .sort()
-    .map((k) => `${k}=${encodeURIComponent(fields[k])}`);
-  return [...params, `hash=${hash}`].join('&');
-}
-
-/**
- * Telegram: secret_key = HMAC_SHA256(key="WebAppData", msg=bot_token)
- *            hash       = HMAC_SHA256(key=secret_key,    msg=data_check_string)
- */
-export async function signInitData(fields: InitFields, botToken = DEMO_BOT_TOKEN): Promise<string> {
-  const secret = await hmacRaw('WebAppData', botToken);
-  const sig = await hmacRawBytes(secret, buildDataCheckString(fields));
-  return bytesToHex(sig);
-}
-
-export async function verifyInitData(
-  fields: InitFields,
-  receivedHash: string,
-  botToken = DEMO_BOT_TOKEN
-): Promise<{ ok: boolean; expected: string; received: string }> {
-  const expected = await signInitData(fields, botToken);
-  return { ok: expected === receivedHash, expected, received: receivedHash };
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,27 +63,6 @@ export interface KdfParams {
 }
 
 export const KDF_PARAMS: KdfParams = { algo: KDF_ALGO, t: ARGON2_OPTS.t, m: ARGON2_OPTS.m, p: ARGON2_OPTS.p };
-
-export interface VaultBlob {
-  salt: string; // b64 — salt riêng cho khóa dẫn từ mật khẩu
-  saltSeed: string; // b64 — salt riêng cho khóa dẫn từ seed phrase (không dùng chung salt với mật khẩu)
-  wrapPw: string; // b64 (AES-GCM(KEK_p, DEK))
-  wrapPwIv: string;
-  wrapSeed: string;
-  wrapSeedIv: string;
-  iv: string; // IV của ciphertext nội dung
-  ciphertext: string;
-  kdf: KdfParams;
-  createdAt: number;
-  sizeBytes: number;
-  folderNames: { plainLabel: string; cipher: string; iv: string }[];
-}
-
-export interface CreateResult {
-  blob: VaultBlob;
-  dekHex: string;
-  timingMs: number;
-}
 
 /** Chuẩn hóa seed phrase: cắt khoảng trắng dư, về chữ thường — gõ lệch hoa/thường hay thừa dấu cách vẫn ra đúng khóa. */
 export function normalizeSeedPhrase(seedPhrase: string): string {
@@ -262,85 +160,4 @@ export async function gcmDecrypt(
     b64ToBytes(ctB64) as unknown as BufferSource
   );
   return new Uint8Array(pt);
-}
-
-const FOLDER_LABELS = ['Khách hàng A', 'Mật khẩu ngân hàng', 'Giấy tờ tùy thân'];
-
-export async function createVault(
-  password: string,
-  seedPhrase: string,
-  plaintext: string,
-  folderLabels: string[] = FOLDER_LABELS
-): Promise<CreateResult> {
-  const t0 = performance.now();
-  const dek = randomBytes(32);
-  const saltPw = randomBytes(16);
-  const saltSeed = randomBytes(16);
-
-  const kekP = await kekFromPassword(password, saltPw);
-  const kekS = await kekFromSeed(seedPhrase, saltSeed);
-
-  const wrappedPw = await gcmEncrypt(kekP, dek);
-  const wrappedSeed = await gcmEncrypt(kekS, dek);
-
-  const dekKey = await importAesKey(dek);
-  const body = await gcmEncrypt(dekKey, enc.encode(plaintext));
-
-  const folderNames = [];
-  for (const label of folderLabels) {
-    const r = await gcmEncrypt(dekKey, enc.encode(label));
-    folderNames.push({ plainLabel: label, cipher: r.ct, iv: r.iv });
-  }
-
-  const blob: VaultBlob = {
-    salt: bytesToB64(saltPw),
-    saltSeed: bytesToB64(saltSeed),
-    wrapPw: wrappedPw.ct,
-    wrapPwIv: wrappedPw.iv,
-    wrapSeed: wrappedSeed.ct,
-    wrapSeedIv: wrappedSeed.iv,
-    iv: body.iv,
-    ciphertext: body.ct,
-    kdf: KDF_PARAMS,
-    createdAt: Date.now(),
-    sizeBytes: body.ct.length,
-    folderNames,
-  };
-
-  return { blob, dekHex: bytesToHex(dek), timingMs: Math.round(performance.now() - t0) };
-}
-
-async function unwrapAndDecrypt(
-  blob: VaultBlob,
-  kek: CryptoKey,
-  wrapped: string,
-  wrappedIv: string
-): Promise<string> {
-  const dek = await gcmDecrypt(kek, wrapped, wrappedIv);
-  const dekKey = await importAesKey(dek);
-  const pt = await gcmDecrypt(dekKey, blob.ciphertext, blob.iv);
-  return new TextDecoder().decode(pt);
-}
-
-export async function unlockWithPassword(blob: VaultBlob, password: string): Promise<string> {
-  const kek = await kekFromPassword(password, b64ToBytes(blob.salt));
-  return unwrapAndDecrypt(blob, kek, blob.wrapPw, blob.wrapPwIv);
-}
-
-export async function unlockWithSeed(blob: VaultBlob, seedPhrase: string): Promise<string> {
-  const kek = await kekFromSeed(seedPhrase, b64ToBytes(blob.saltSeed));
-  return unwrapAndDecrypt(blob, kek, blob.wrapSeed, blob.wrapSeedIv);
-}
-
-/** Kẻ tấn công / server: chỉ có blob, thử mở bằng khóa đoán mò → luôn thất bại */
-export async function attackAttempt(
-  blob: VaultBlob,
-  passwordGuess: string
-): Promise<{ ok: boolean; error: string }> {
-  try {
-    await unlockWithPassword(blob, passwordGuess);
-    return { ok: true, error: '' };
-  } catch {
-    return { ok: false, error: tr('Mã xác thực GCM sai — không có mật khẩu đúng thì không mở được.', 'Wrong GCM authentication tag — it cannot be opened without the right password.') };
-  }
 }
