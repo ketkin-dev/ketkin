@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Sun, Moon, ArrowRight, Info } from 'lucide-react';
 import AppProto from './components/AppProto';
 import Landing from './components/Landing';
+import Handoff, { onHandoffPage } from './components/Handoff';
 import { setLibLang } from './lib/i18n';
 import { inTelegram as openedInTelegram, tg } from './lib/telegram';
 import { readTheme, type Theme } from './lib/theme';
@@ -103,7 +104,7 @@ export default function App() {
             {!telegram &&
               (view === 'landing' ? (
                 <button
-                  onClick={() => setView('app')}
+                  onClick={() => (onHandoffPage ? location.assign('/') : setView('app'))}
                   className="flex shrink-0 items-center gap-1 rounded-xl bg-primary-main px-3 py-1.5 text-[0.76rem] font-semibold text-[#04120c] transition hover:brightness-110"
                 >
                   {t('Mở két', 'Open vault')} <ArrowRight size={13} />
@@ -145,11 +146,15 @@ export default function App() {
         </div>
       </div>
 
+      {/* /dl: nhận file chuyển từ KetKin trên điện thoại — không mở két, không gắn app */}
+      {onHandoffPage && <Handoff lang={lang} />}
       {/* app vẫn gắn (ẩn) khi xem giới thiệu: két đang mở không bị khóa / mất nháp khi qua lại */}
-      <div className={view === 'app' ? 'min-h-0 flex-1 overflow-hidden' : 'hidden'}>
-        <AppProto lang={lang} />
-      </div>
-      {view === 'landing' && (
+      {!onHandoffPage && (
+        <div className={view === 'app' ? 'min-h-0 flex-1 overflow-hidden' : 'hidden'}>
+          <AppProto lang={lang} />
+        </div>
+      )}
+      {!onHandoffPage && view === 'landing' && (
         <div className="min-h-0 flex-1 overflow-hidden">
           <Landing lang={lang} onOpenApp={() => setView('app')} />
         </div>

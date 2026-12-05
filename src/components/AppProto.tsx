@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ExternalLink,
   FolderOpen,
   LayoutGrid,
   Maximize2,
@@ -62,6 +63,7 @@ import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
 import { inTelegram, tg, tgPlatform } from '../lib/telegram';
 import { canWrite, forgetSaveDir, loadSaveDir, storeSaveDir } from '../lib/saveDir';
+import { sealHandoff } from '../lib/handoff';
 import StoragePlan from './StoragePlan';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
@@ -385,13 +387,23 @@ function ImageZoom({ src, alt, closeLabel, onClose }: { src: string; alt: string
           />
         </div>
       </div>
+      {/* ✕ góc trên + nút Đóng dưới đáy: điện thoại nào cũng thấy ít nhất một nút (kể cả khi
+          thanh của Telegram đè lên mép trên). Back của Telegram / điện thoại cũng đóng ảnh. */}
       <button
         type="button"
         onClick={onClose}
         aria-label={closeLabel}
-        className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+        style={{ top: 'calc(var(--tg-top, 0px) + 0.75rem)' }}
+        className="fixed right-3 z-[71] grid h-11 w-11 place-items-center rounded-full bg-black/70 text-white ring-1 ring-white/40 hover:bg-black/85"
       >
-        <X size={20} />
+        <X size={22} />
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="fixed bottom-5 left-1/2 z-[71] -translate-x-1/2 rounded-full bg-black/70 px-5 py-2.5 text-[0.86rem] font-medium text-white ring-1 ring-white/40 hover:bg-black/85"
+      >
+        {closeLabel}
       </button>
     </div>,
     document.body
@@ -2410,10 +2422,21 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // còn xuất nhiều file thì lưu vào thư mục đã nhớ, giữ cây thư mục như trong két.
   // Không bật trong Telegram Web (khung iframe khác gốc: trình duyệt cấm hộp chọn thư mục).
   const webFolderSave = !inTelegram && 'showDirectoryPicker' in window;
+  // Telegram trên điện thoại cũng bỏ qua <a download>: dùng bảng Chia sẻ của máy (nếu có)
+  // hoặc chuyển bản mã hóa sang Chrome / Safari để tải (lib/handoff.ts)
+  const mobileTg = inTelegram && /^(android|android_x|ios)$/.test(tgPlatform);
+  const isIos = tgPlatform === 'ios';
+  const canShareFiles = (() => {
+    try {
+      return mobileTg && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] });
+    } catch {
+      return false;
+    }
+  })();
 
   /** true = đã tải xuống ngay; false = đang chờ người dùng bấm "Lưu vào máy…" */
   function downloadBlob(blob: Blob, filename: string, dir = '', batch = false): boolean {
-    if (useSavePicker || (webFolderSave && batch)) {
+    if (useSavePicker || mobileTg || (webFolderSave && batch)) {
       const id = ++saveSeq.current;
       setPendingSaves((q) => [...q, { id, blob, name: safeName(filename), dir, saved: false }]);
       return false;
@@ -2534,6 +2557,50 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     await forgetSaveDir();
     setSaveDir(null);
     setSaveDirReady(false);
+  }
+
+  /** Điện thoại: mở bảng Chia sẻ của máy với các file đang chờ ("Lưu ảnh", "Lưu vào Tệp"…). */
+  async function shareFiles() {
+    const todo = pendingSaves.filter((p) => !p.saved);
+    const files = todo.map((p) => new File([p.blob], p.name, { type: p.blob.type || 'application/octet-stream' }));
+    try {
+      if (!navigator.canShare?.({ files })) throw new Error('cannot share');
+      await navigator.share({ files });
+      setPendingSaves([]);
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return; // đóng bảng chia sẻ
+      setError(t('Máy không chia sẻ được các file này — bấm "Mở trình duyệt để tải".', 'This phone cannot share these files — use "Open in browser to download".'));
+    }
+  }
+
+  /**
+   * Điện thoại: mã hóa các file bằng khóa dùng một lần, gửi bản mã hóa lên server (tự xóa sau
+   * 10 phút) rồi mở ketkin.app/dl#id.khóa bằng Chrome / Safari — trang đó giải mã và tải về máy.
+   */
+  async function handoffToBrowser() {
+    const todo = pendingSaves.filter((p) => !p.saved);
+    if (!todo.length) return;
+    setError('');
+    try {
+      setBusy(t('Đang mã hóa để chuyển sang trình duyệt…', 'Encrypting for the browser…'));
+      const { body, key } = await sealHandoff(
+        todo.map((p) => ({ name: p.name, dir: p.dir, mime: p.blob.type || 'application/octet-stream', blob: p.blob }))
+      );
+      setBusy(t('Đang gửi bản mã hóa…', 'Sending the encrypted copy…'));
+      const id = await Sync.uploadHandoff(body);
+      tg.openLink(`${location.origin}/dl#${id}.${key}`, isIos ? 'safari' : 'chrome');
+      setPendingSaves([]);
+      setToast(t('Đã mở trình duyệt — tải file ở đó (link dùng được 10 phút).', 'Opened the browser — download there (link works for 10 minutes).'));
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      setError(
+        status === 413
+          ? t('Quá lớn để chuyển một lần (tối đa ~95 MB) — chọn ít file hơn.', 'Too large to send at once (max ~95 MB) — pick fewer files.')
+          : t('Không chuyển được sang trình duyệt. Kiểm tra mạng rồi thử lại.', 'Could not send to the browser. Check the connection and try again.')
+      );
+    } finally {
+      setBusy('');
+    }
   }
 
   async function saveWithPicker(id: number) {
@@ -2841,7 +2908,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         failed.push(r.titleText);
       }
       // giãn nhịp để trình duyệt không chặn loạt tải xuống (hộp "Lưu vào máy" thì không cần)
-      if (!useSavePicker && !(webFolderSave && batch)) await new Promise((res) => setTimeout(res, 700));
+      if (!useSavePicker && !mobileTg && !(webFolderSave && batch)) await new Promise((res) => setTimeout(res, 700));
     }
 
     // 2) ghi chú / tài khoản: gom thành 1 file .txt, giữ đường dẫn thư mục
@@ -2950,7 +3017,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
 
   // nút Back trên thanh tiêu đề Telegram: làm đúng như nút quay lại trong app
   // (thu gọn mục đang xổ → về thư mục cha / về két từ chi tiết, cài đặt)
-  const tgBack = expandedId
+  const tgBack = zoomImg
+    ? closeZoom // đang xem ảnh phóng to: Back đóng ảnh trước
+    : pendingSaves.some((p) => !p.saved) && !(saveDir && saveDirReady)
+      ? () => setPendingSaves([]) // hộp "Lưu vào máy"
+      : expandedId
     ? () => setExpandedId(null)
     : screen === 'detail' || screen === 'settings' || (screen === 'vault' && currentFolder)
       ? backAction
@@ -4746,7 +4817,39 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           <h2 className="mx-1 mb-1 mt-3.5 font-title text-[1.3rem] font-semibold text-text-light">
                             {t('Lưu vào máy', 'Save to your computer')}
                           </h2>
-                          {canSaveToFolder && saveDir ? (
+                          {mobileTg ? (
+                            <>
+                              <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                                {t(
+                                  `Đã giải mã ${pendingSaves.filter((p) => !p.saved).length} file trên máy bạn.`,
+                                  `Decrypted ${pendingSaves.filter((p) => !p.saved).length} file(s) on your device.`
+                                )}
+                              </p>
+                              {canShareFiles && (
+                                <button
+                                  onClick={() => void shareFiles()}
+                                  disabled={!!busy}
+                                  className="kk-pill-btn kk-sel-export mb-2 h-auto w-full justify-center py-3 text-[0.9rem]"
+                                >
+                                  <Download size={17} /> {t('Lưu / Chia sẻ…', 'Save / Share…')}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => void handoffToBrowser()}
+                                disabled={!!busy}
+                                className={`kk-pill-btn h-auto w-full justify-center py-3 text-[0.9rem] ${canShareFiles ? '' : 'kk-sel-export'}`}
+                              >
+                                <ExternalLink size={17} /> {isIos ? t('Mở Safari để tải', 'Open Safari to download') : t('Mở Chrome để tải', 'Open Chrome to download')}
+                              </button>
+                              <p className="mx-1 mt-2 text-[0.7rem] leading-snug text-text-dark">
+                                {busy ||
+                                  t(
+                                    'Trình duyệt nhận bản mã hóa bằng khóa dùng một lần và giải mã ngay trên điện thoại. Server không đọc được, bản đó tự xóa sau 10 phút.',
+                                    'The browser receives a copy encrypted with a one-time key and decrypts it on your phone. The server cannot read it; it is deleted after 10 minutes.'
+                                  )}
+                              </p>
+                            </>
+                          ) : canSaveToFolder && saveDir ? (
                             <>
                               <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
                                 {t('Đã giải mã trên máy bạn.', 'Decrypted on your device.')}

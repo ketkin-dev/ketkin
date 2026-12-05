@@ -634,3 +634,32 @@ export async function deleteRemoteAccount(): Promise<void> {
     throw await httpError(res);
   }
 }
+
+/* ------------------- chuyển file sang trình duyệt ngoài ------------------- */
+/*
+ * Telegram trên điện thoại không cho web app tải file về máy. Gửi BẢN MÃ HÓA (khóa dùng một lần,
+ * lib/handoff.ts) lên server giữ tạm 10 phút; trang /dl mở trong Chrome / Safari lấy về và giải
+ * mã ngay trên máy. Server không có khóa (khóa nằm sau dấu # của link).
+ */
+
+/** Gửi bản mã hóa, trả id (cần đăng nhập như đồng bộ). */
+export async function uploadHandoff(body: Blob): Promise<string> {
+  if (!syncEnabled()) throw new HttpError(503, 'NO_SERVER');
+  const res = await authed('/api/handoff', { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } });
+  if (!res.ok) throw await httpError(res);
+  const id = ((await res.json()) as { id?: unknown }).id;
+  if (typeof id !== 'string') throw new HttpError(502, 'BAD_HANDOFF');
+  return id;
+}
+
+/** Trang /dl: lấy bản mã hóa (không cần đăng nhập — id ngẫu nhiên 128 bit). */
+export async function fetchHandoff(id: string): Promise<ArrayBuffer> {
+  const res = await request(`/api/handoff/${encodeURIComponent(id)}`, { auth: false });
+  if (!res.ok) throw await httpError(res);
+  return res.arrayBuffer();
+}
+
+/** Trang /dl: giải mã xong thì xóa luôn bản trên server (không chờ hết 10 phút). */
+export function dropHandoff(id: string): void {
+  void request(`/api/handoff/${encodeURIComponent(id)}`, { method: 'DELETE', auth: false }).catch(() => {});
+}

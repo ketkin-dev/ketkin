@@ -6,6 +6,7 @@ import vaultRoutes from './routes/vault.js';
 import blobRoutes from './routes/blobs.js';
 import { accountRouter, billingRouter } from './routes/billing.js';
 import telegramRoutes from './routes/telegram.js';
+import handoffRoutes, { sweepHandoff } from './routes/handoff.js';
 import { sweepTrash } from './blobStore.js';
 import { sweepOrders } from './plans.js';
 
@@ -38,6 +39,8 @@ app.use('/api/vault', vaultRoutes);
 app.use('/api/blobs', blobRoutes);
 app.use('/api/account', accountRouter);
 app.use('/api/billing', billingRouter);
+// chuyển file (bản mã hóa, khóa dùng 1 lần) sang trình duyệt ngoài — Telegram điện thoại không tải được file
+app.use('/api/handoff', handoffRoutes);
 // Telegram gọi thẳng (không qua trình duyệt, không cần CORS); tự kiểm bí mật webhook
 app.use('/api/telegram', telegramRoutes);
 
@@ -59,6 +62,8 @@ const sweep = () => {
 };
 sweep();
 setInterval(sweep, 3600_000).unref();
+// bản chuyển file chỉ sống vài phút: dọn mỗi phút
+setInterval(() => sweepHandoff().catch((e) => console.error('sweepHandoff', e)), 60_000).unref();
 
 app.listen(config.port, config.host, () => {
   console.log(`Két Kín backend đang chạy ở ${config.host}:${config.port}`);

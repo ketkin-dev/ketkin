@@ -258,6 +258,18 @@ export const tg = {
     });
   },
 
+  /**
+   * Mở link bằng trình duyệt ngoài (app Telegram không bị đóng). browser: 'chrome' | 'safari'…
+   * — Telegram thử mở đúng trình duyệt đó nếu máy có. Ngoài Telegram: mở tab mới.
+   */
+  openLink(url: string, browser?: string): void {
+    if (!inTelegram) {
+      window.open(url, '_blank', 'noopener');
+      return;
+    }
+    post('web_app_open_link', browser ? { url, try_browser: browser } : { url });
+  },
+
   /** Hỏi lại trước khi đóng app (đang gõ dở / đang gửi). */
   setClosingConfirmation(need: boolean): void {
     if (!versionAtLeast('6.2') || closingConfirm === need) return;

@@ -1,5 +1,15 @@
 # Két Kín - trang thái ban chay
 
+## v55 (2026-12-06) — tải file trên điện thoại (Telegram Android / iOS)
+- Telegram điện thoại bỏ qua `<a download>` → bấm tải không ra file. Giờ giải mã xong hiện hộp "Lưu vào máy" với:
+  - "Lưu / Chia sẻ…" (navigator.share với file) — chỉ hiện khi máy hỗ trợ (thường iPhone; WebView Android thường không có).
+  - "Mở Chrome để tải" (iOS: Safari): `src/lib/handoff.ts` gói các file, mã hóa AES-256-GCM bằng khóa NGẪU NHIÊN DÙNG MỘT LẦN, gửi bản mã hóa lên `POST /api/handoff` (cần đăng nhập), rồi `web_app_open_link` (try_browser) mở `https://ketkin.app/dl#<id>.<khóa>`. Khóa sau dấu # không bao giờ tới server.
+- Trang `/dl` (`src/components/Handoff.tsx`): xóa # khỏi thanh địa chỉ ngay, lấy bản mã hóa (`GET /api/handoff/:id`, không cần đăng nhập — id 128 bit), giải mã trên máy, xóa bản trên server (`DELETE`), nút "Tải tất cả" / từng file (tên ghép thư mục: "122 - ảnh.jpg").
+- Server `server/src/routes/handoff.js`: lưu ở DATA_DIR/handoff, tự xóa sau 10 phút (HANDOFF_TTL_SECONDS), tối đa 95 MB / lần (Cloudflare), tổng 2 GB. Không tính vào hạn mức két.
+- Đã thử cục bộ: POST không đăng nhập → 401; mã hóa 2 file → /dl giải mã đúng kích thước, xóa bản server, mở lại link → "đã hết hạn". CHƯA thử trên điện thoại thật.
+- **Cần cập nhật server trên VPS** (lệnh trong server/README.md, mục "Cập nhật server").
+- Xem ảnh phóng to: nút Back của Telegram / điện thoại giờ đóng ảnh (trước chỉ thu gọn mục đang xổ, ảnh vẫn đè). Nút ✕ đặt cố định, nền tối viền trắng, lùi theo --tg-top; thêm nút "Đóng ảnh" ở đáy. Back cũng đóng hộp "Lưu vào máy".
+
 ## v54h (2026-12-06) — nhớ thư mục lưu cả trên web (Chrome / Edge)
 - Mở ketkin.app ngoài Telegram, trình duyệt có showDirectoryPicker (Chrome / Edge máy tính): xuất nhiều file (≥2, tính cả file ghi chú .txt) → lưu vào thư mục đã nhớ, tự tạo thư mục trùng tên (KetKin/122). Tải 1 file vẫn vào thẳng Downloads như cũ.
 - Firefox / Safari / điện thoại: không đổi (tải rời từng file vào Downloads). Telegram Web (iframe): không bật.
