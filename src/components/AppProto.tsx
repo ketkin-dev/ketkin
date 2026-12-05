@@ -2773,8 +2773,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           })()}
         {renamingFolder === f.id ? (
           <div className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/[0.08]">
-              <Folder size={16} className="text-accent-main" />
+            <div className="folder-badge grid h-10 w-10 shrink-0 place-items-center">
+              <Folder size={18} className="text-accent-main" />
             </div>
             <InlineName
               value={f.name}
@@ -2797,8 +2797,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left"
           title={whenTip(f.name, f.createdAt, f.updatedAt)}
         >
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/[0.08]">
-            <Folder size={16} className="text-accent-main" />
+          <div className="folder-badge grid h-10 w-10 shrink-0 place-items-center">
+            <Folder size={18} className="text-accent-main" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[0.86rem] font-medium text-text-light">
@@ -3220,7 +3220,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
           }`}
         >
           <div className="flex min-h-0 flex-1 flex-col rounded-[2.4rem] border border-line bg-surface-dark p-2.5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none">
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.9rem] border border-line bg-surface-deep max-lg:rounded-none max-lg:border-0">
+            <div className="kk-wheel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.9rem] border border-line bg-surface-deep max-lg:rounded-none max-lg:border-0">
               {/* màn két không cần thanh tiêu đề: đã có nút Khóa, đường dẫn thư mục và nút Back của Telegram */}
               {screen !== 'vault' && (
                 <PhoneHeader
@@ -3236,9 +3236,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                 {screen === 'welcome' && (
                   <div className="flex h-full flex-col justify-center">
                     <div className="mb-6 flex justify-center">
-                      <div className="grid h-16 w-16 place-items-center rounded-2xl border border-primary/30 bg-primary/10">
-                        <LockKeyhole size={28} className="text-primary-main" />
-                      </div>
+                      <img src="/brand/logo-transparent-512.png" alt="" width={112} height={112} className="h-28 w-28 drop-shadow-[0_14px_18px_rgba(0,0,0,0.45)]" />
                     </div>
                     <p className="mb-1.5 text-center text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-primary-light">
                       {t('KetKin — Két riêng tư', 'KetKin — Privacy Vault')}
@@ -3455,9 +3453,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                 {screen === 'unlock' && (
                   <div>
                     <div className="mb-5 flex justify-center">
-                      <div className="grid h-14 w-14 place-items-center rounded-2xl border border-primary/25 bg-primary/[0.08]">
-                        <Lock size={24} className="text-primary-main" />
-                      </div>
+                      <img src="/brand/logo-transparent-512.png" alt="" width={104} height={104} className="h-[6.5rem] w-[6.5rem] drop-shadow-[0_14px_18px_rgba(0,0,0,0.45)]" />
                     </div>
                     <h2 className="mb-5 text-center font-title text-[1.05rem] font-semibold text-text-light">
                       {t('Mở két', 'Unlock vault')}
@@ -4045,8 +4041,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                   className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition hover:bg-chip"
                                   title={whenTip(f.name, f.createdAt, f.updatedAt)}
                                 >
-                                  <div className="grid h-9 w-9 shrink-0 place-items-center">
-                                    <Folder size={26} className="text-accent-main" />
+                                  <div className="folder-badge grid h-9 w-9 shrink-0 place-items-center">
+                                    <Folder size={20} className="text-accent-main" />
                                   </div>
                                   <div className="line-clamp-2 w-full break-words text-[0.66rem] leading-tight text-text-light">
                                     {f.name}

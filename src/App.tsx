@@ -96,7 +96,7 @@ export default function App() {
             className="flex shrink-0 items-center gap-2 font-title text-[0.82rem] font-semibold tracking-[0.16em] text-text-light"
             aria-label={telegram ? 'KetKin' : t('Trang giới thiệu KetKin', 'KetKin home page')}
           >
-            <img src="/favicon-32.png" alt="" width={20} height={20} className="rounded-[5px]" />
+            <img src="/brand/logo-transparent-512.png" alt="" width={24} height={24} />
             KETKIN
           </button>
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">

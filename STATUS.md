@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v51 (2026-12-05) — giao diện theo logo (chỉ đổi ngoại hình)
+- Màu lấy theo logo nền trong (`public/brand/`). Nền tối: nền đêm gần đen, nút chính xanh chanh chữ xanh đậm, chữ màu kem. Nền sáng: nền ngà, chữ xanh đêm, nút chính xanh lá thân két.
+- Logo thật thay ổ khóa ở màn chào / màn mở két và ở thanh trên. Khung két có bánh xe 3 chấu thật mờ ở góc trên phải (lặp tay quay của logo).
+- Thư mục: biểu tượng trong khối xanh như thân két, hàng thư mục nền xanh nhạt — phân biệt rõ với file ở cả dạng danh sách lẫn lưới.
+- Không đổi chữ, bố cục hay luồng: Xuất / Xóa / Xóa tài khoản vẫn hỏi mật khẩu mở két như trước. Nút Chọn và ô tích giữ màu xanh dương.
+
 ## v50 (2026-12-05) — dạng lưới làm được như dạng danh sách
 - Bấm 1 ô ở dạng lưới: xổ ngay bên dưới (cả hàng) đúng phần xem nhanh của dạng danh sách; bấm lại ô, hoặc mũi tên ở đầu phần xổ, để thu gọn. Trước đây lưới nhảy sang màn chi tiết, không thu gọn được. Lưới dùng chung code với danh sách (renderRowHead / renderPeek / renderFolderRow) nên 2 dạng không lệch nhau nữa.
 - Ô thư mục ở lưới có nút ⋯: xổ hàng thư mục (đổi tên, chuyển) như ở danh sách. Khi tìm kiếm, ô lưới hiện cả đường dẫn như danh sách.
