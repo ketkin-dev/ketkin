@@ -5,11 +5,14 @@
  * rồi mở https://ketkin.app/dl#<id>.<khóa> bằng Chrome. Khóa nằm sau dấu # nên trình duyệt không
  * bao giờ gửi nó lên server: server chỉ giữ ciphertext, không đọc được file.
  *
- *   POST   /api/handoff      (cần đăng nhập) body = ciphertext → { id, expiresIn }
- *   GET    /api/handoff/:id  (không cần đăng nhập — id 128 bit ngẫu nhiên) → ciphertext
+ *   POST   /api/handoff[?ttl=giây] (cần đăng nhập) body = ciphertext → { id, expiresIn }
+ *   GET    /api/handoff/:id  (không cần đăng nhập — id 128 bit ngẫu nhiên) → ciphertext, rồi XÓA
  *   DELETE /api/handoff/:id  trang /dl gọi khi đã giải mã xong
  *
- * Tự xóa sau HANDOFF_TTL_SECONDS (mặc định 10 phút). Không tính vào hạn mức két.
+ * Cũng dùng cho "Gửi tự hủy" (trang /s): cùng cách mã hóa, chỉ khác thời hạn (ttl: 10 phút, 1 giờ,
+ * 1 ngày hoặc 7 ngày). GET chỉ trả được MỘT lần: file được đổi tên (giành quyền đọc, nguyên tử) rồi
+ * xóa sau khi gửi xong — ai lấy trước thì người sau nhận 404, kể cả kẻ chặn được link.
+ * Thời điểm hết hạn lưu ở giờ sửa (mtime) của file. Không tính vào hạn mức két.
  */
 import express from 'express';
 import crypto from 'node:crypto';
@@ -21,6 +24,8 @@ import { config } from '../config.js';
 import { rateLimit } from '../rateLimit.js';
 
 const TTL_MS = Number(process.env.HANDOFF_TTL_SECONDS || 600) * 1000;
+// thời hạn người gửi được chọn (giây) — "Gửi tự hủy": 1 giờ / 1 ngày / 7 ngày
+const ALLOWED_TTL = new Set([600, 3600, 86400, 604800]);
 // Cloudflare (gói miễn phí) chặn request lớn hơn 100 MB
 const MAX_BYTES = Number(process.env.HANDOFF_MAX_BYTES || 95 * 1024 * 1024);
 // tổng mọi bản đang chờ — không để ai lấp đầy ổ bằng đường này
@@ -29,6 +34,8 @@ const MAX_TOTAL_BYTES = Number(process.env.HANDOFF_MAX_TOTAL_BYTES || 2 * 1024 *
 const dir = () => join(config.dataDir, 'handoff');
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const fileOf = (id) => join(dir(), `${id}.bin`);
+// file tạm (.tmp đang nhận, .reading đang gửi) bỏ dở quá lâu thì dọn
+const STALE_MS = 3600_000;
 
 async function usedBytes() {
   let n = 0;
@@ -44,13 +51,18 @@ export async function sweepHandoff() {
   for (const f of await fsp.readdir(dir()).catch(() => [])) {
     const p = join(dir(), f);
     const st = await fsp.stat(p).catch(() => null);
-    if (st && now - st.mtimeMs > TTL_MS) await fsp.unlink(p).catch(() => {});
+    if (!st) continue;
+    // .bin: mtime = lúc hết hạn; file tạm: mtime = lần ghi cuối
+    const dead = f.endsWith('.bin') ? now > st.mtimeMs : now - st.mtimeMs > STALE_MS;
+    if (dead) await fsp.unlink(p).catch(() => {});
   }
 }
 
 const router = express.Router();
 
 router.post('/', rateLimit({ windowMs: 60_000, max: 20 }), requireAuth, async (req, res) => {
+  const ttl = req.query.ttl === undefined ? Math.round(TTL_MS / 1000) : Number(req.query.ttl);
+  if (req.query.ttl !== undefined && !ALLOWED_TTL.has(ttl)) return res.status(400).json({ error: 'ttl khong hop le', code: 'BAD_TTL' });
   const declared = Number(req.headers['content-length'] || 0);
   if (declared > MAX_BYTES) return res.status(413).json({ error: 'qua lon', code: 'TOO_LARGE', max: MAX_BYTES });
   try {
@@ -96,11 +108,14 @@ router.post('/', rateLimit({ windowMs: 60_000, max: 20 }), requireAuth, async (r
     }
     try {
       await fsp.rename(tmp, dest);
+      const now = new Date();
+      await fsp.utimes(dest, now, new Date(now.getTime() + ttl * 1000)); // mtime = lúc hết hạn
     } catch {
       await fsp.unlink(tmp).catch(() => {});
+      await fsp.unlink(dest).catch(() => {});
       return finish(500, { error: 'khong luu duoc' });
     }
-    finish(200, { id, expiresIn: Math.round(TTL_MS / 1000) });
+    finish(200, { id, expiresIn: ttl });
   });
   req.pipe(ws);
 });
@@ -110,14 +125,28 @@ router.get('/:id', rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) =>
   if (!ID_RE.test(id)) return res.status(404).json({ error: 'not found' });
   const p = fileOf(id);
   const st = await fsp.stat(p).catch(() => null);
-  if (!st || Date.now() - st.mtimeMs > TTL_MS) {
+  if (!st || Date.now() > st.mtimeMs) {
     if (st) await fsp.unlink(p).catch(() => {});
     return res.status(404).json({ error: 'het han', code: 'EXPIRED' });
   }
+  // giành quyền đọc: rename là nguyên tử → 2 request cùng lúc chỉ 1 cái thắng, cái kia nhận 404
+  const reading = `${p}.${crypto.randomBytes(6).toString('hex')}.reading`;
+  try {
+    await fsp.rename(p, reading);
+  } catch {
+    return res.status(404).json({ error: 'het han', code: 'EXPIRED' });
+  }
+  const burn = () => fsp.unlink(reading).catch(() => {});
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Content-Length', String(st.size));
   res.setHeader('Cache-Control', 'no-store');
-  fs.createReadStream(p).on('error', () => res.destroy()).pipe(res);
+  res.on('close', burn); // gửi xong hay đứt giữa chừng đều xóa — chỉ đọc được 1 lần
+  fs.createReadStream(reading)
+    .on('error', () => {
+      burn();
+      res.destroy();
+    })
+    .pipe(res);
 });
 
 router.delete('/:id', rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {

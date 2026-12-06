@@ -32,6 +32,7 @@ import {
   EyeOff,
   File as FileIcon,
   FileText,
+  Flame,
   Film,
   Folder,
   FolderInput,
@@ -47,6 +48,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   Server,
   Settings,
   ShieldAlert,
@@ -63,7 +65,7 @@ import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
 import { inTelegram, tg, tgPlatform } from '../lib/telegram';
 import { canWrite, forgetSaveDir, loadSaveDir, storeSaveDir } from '../lib/saveDir';
-import { sealHandoff } from '../lib/handoff';
+import { sealHandoff, type HandoffFile } from '../lib/handoff';
 import StoragePlan from './StoragePlan';
 
 type Screen = 'welcome' | 'create' | 'seed' | 'unlock' | 'deviceTrust' | 'vault' | 'detail' | 'settings';
@@ -707,6 +709,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   // bảng "Thêm vào két" mở từ nút + nổi
   const [addSheet, setAddSheet] = useState(false);
+  // "Gửi tự hủy": ids = các mục két gửi kèm ([] = chỉ lời nhắn); link = đã tạo xong
+  const [share, setShare] = useState<{ ids: string[]; link: string } | null>(null);
+  const [shareMsg, setShareMsg] = useState('');
+  const [shareTtl, setShareTtl] = useState(86400);
   // toàn màn hình của Telegram trên máy tính (nút □ ở đầu két)
   const [isFull, setIsFull] = useState(() => tg.isFullscreen());
   useEffect(() => tg.onFullscreenChanged(setIsFull), []);
@@ -1891,6 +1897,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setPending([]);
     setPendingSaves([]);
     setZoomImg(null);
+    setShare(null);
+    setShareMsg('');
     setFolders([]);
     setFileUrl('');
     setFileText('');
@@ -2827,6 +2835,102 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     );
   }
 
+  /** "Gửi tự hủy" các mục đã tick: hỏi mật khẩu như Xuất (dữ liệu rời khỏi két) rồi mở hộp gửi. */
+  function askShare() {
+    if (!pickedItems.length) {
+      setToast(t('Tick ít nhất 1 mục rồi bấm Gửi tự hủy.', 'Tick at least 1 item, then tap Self-destruct send.'));
+      return;
+    }
+    setError('');
+    const ids = pickedItems.map((d) => d.id);
+    askAuth(
+      t('Xác nhận gửi tự hủy', 'Confirm self-destruct send'),
+      t(
+        `Nhập mật khẩu mở két để gửi ${ids.length} mục cho người khác qua link tự hủy.`,
+        `Enter the vault password to send ${ids.length} item(s) to someone via a self-destructing link.`
+      ),
+      async () => openShare(ids)
+    );
+  }
+
+  function openShare(ids: string[]) {
+    setError('');
+    setShareMsg('');
+    setShareTtl(86400);
+    setShare({ ids, link: '' });
+  }
+
+  /**
+   * Gói lời nhắn + các mục đã chọn (ghi chú / tài khoản thành chữ, file giữ nguyên), mã hóa bằng khóa
+   * NGẪU NHIÊN dùng một lần (lib/handoff.ts), gửi bản mã hóa lên server (tự xóa khi được mở hoặc hết
+   * hạn) → link ketkin.app/s#id.khóa. Khóa nằm sau # nên server không bao giờ có.
+   */
+  async function createShare() {
+    if (!share || share.link || busy) return;
+    const rows = decoded.filter((d) => share.ids.includes(d.id));
+    const files = rows.filter((r) => r.type === 'file');
+    const parts: string[] = [];
+    if (shareMsg.trim()) parts.push(shareMsg.trim());
+    for (const r of rows.filter((x) => x.type !== 'file')) {
+      const b = parseBody(r.type, r.bodyText);
+      const lines = [r.titleText];
+      if (r.type === 'credential') {
+        if (b.user) lines.push(`${t('Đăng nhập', 'Login')}: ${b.user}`);
+        if (b.pass) lines.push(`${t('Mật khẩu', 'Password')}: ${b.pass}`);
+      }
+      if (b.note) lines.push(b.note);
+      parts.push(lines.join('\n'));
+    }
+    const msg = parts.join('\n\n———\n\n');
+    if (!msg && !files.length) {
+      setError(t('Viết nội dung hoặc chọn mục để gửi.', 'Write something or pick items to send.'));
+      return;
+    }
+    setError('');
+    try {
+      const out: HandoffFile[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const r = files[i];
+        setBusy(t(`Đang giải mã file ${i + 1}/${files.length}…`, `Decrypting file ${i + 1}/${files.length}…`));
+        const { blob, meta, name } = await V.decryptFile(r);
+        out.push({ name: safeName(ensureExt(name || r.titleText, meta.mime)), dir: '', mime: meta.mime || blob.type || 'application/octet-stream', blob });
+      }
+      if (out.reduce((n, f) => n + f.blob.size, 0) > 90 * 1024 * 1024) throw Object.assign(new Error('too large'), { status: 413 });
+      setBusy(t('Đang mã hóa…', 'Encrypting…'));
+      const { body, key } = await sealHandoff(out, msg);
+      setBusy(t('Đang gửi bản mã hóa…', 'Sending the encrypted copy…'));
+      const id = await Sync.uploadHandoff(body, shareTtl);
+      setShare({ ids: share.ids, link: `${location.origin}/s?lang=${lang}#${id}.${key}` });
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      setError(
+        status === 413
+          ? t('Quá lớn để gửi một lần (tối đa ~90 MB) — chọn ít file hơn.', 'Too large to send at once (max ~90 MB) — pick fewer files.')
+          : t('Không tạo được link. Kiểm tra mạng rồi thử lại.', 'Could not create the link. Check the connection and try again.')
+      );
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function copyShareLink() {
+    if (!share?.link) return;
+    try {
+      await navigator.clipboard.writeText(share.link);
+      setToast(t('Đã chép link.', 'Link copied.'));
+    } catch {
+      setToast(t('Không chép được — giữ vào ô link để chép tay.', 'Could not copy — long-press the link to copy it.'));
+    }
+  }
+
+  function closeShare() {
+    if (share?.link) {
+      setSelectMode(false);
+      setPicked([]);
+    }
+    setShare(null);
+  }
+
   function askDeletePicked() {
     const items = picked.filter((id) => decoded.some((d) => d.id === id));
     const nf = pickedFolderIds.length;
@@ -3019,6 +3123,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // (thu gọn mục đang xổ → về thư mục cha / về két từ chi tiết, cài đặt)
   const tgBack = zoomImg
     ? closeZoom // đang xem ảnh phóng to: Back đóng ảnh trước
+    : share
+    ? () => setShare(null) // hộp "Gửi tự hủy"
     : pendingSaves.some((p) => !p.saved) && !(saveDir && saveDirReady)
       ? () => setPendingSaves([]) // hộp "Lưu vào máy"
       : expandedId
@@ -4267,6 +4373,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                             <Download size={12} /> {t('Xuất', 'Export')}
                             {pickedItems.length ? <span className="count">{pickedItems.length}</span> : null}
                           </button>
+                          <button
+                            onClick={() => {
+                              if (!busy) askShare();
+                            }}
+                            disabled={!!busy}
+                            className="inline-flex items-center gap-1 rounded-full border border-[color:var(--c-danger-line)] bg-[color:var(--c-danger-tint)] px-2.5 py-1 text-[0.68rem] font-semibold text-danger transition hover:brightness-110 disabled:opacity-40"
+                            title={t('Gửi các mục đã tick qua link chỉ mở được 1 lần', 'Send ticked items via a link that opens only once')}
+                          >
+                            <Flame size={11} /> {t('Gửi tự hủy', 'Self-destruct send')}
+                          </button>
                           {currentFolder && (
                             <button
                               onClick={() => pickItems(idsOfFolder(currentFolder))}
@@ -4922,6 +5038,100 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </div>
                       </div>
                     )}
+                    {/* "Gửi tự hủy": soạn → chọn thời hạn → tạo link → chép / gửi qua Telegram */}
+                    {share && (
+                      <div className="fixed inset-0 z-50 flex items-end justify-center">
+                        <button onClick={closeShare} aria-label={t('Đóng', 'Close')} className="absolute inset-0 bg-[color:var(--c-scrim)]" />
+                        <div className="kk-sheet relative m-2.5 max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[1.75rem] px-4 pb-3.5 pt-2.5">
+                          <div aria-hidden className="mx-auto h-1 w-10 rounded-full bg-chip-strong" />
+                          <h2 className="mx-1 mb-1 mt-3.5 flex items-center gap-2 font-title text-[1.3rem] font-semibold text-text-light">
+                            <Flame size={20} className="text-danger" />
+                            {share.link ? t('Link đã sẵn sàng', 'Your link is ready') : t('Gửi tự hủy', 'Self-destruct send')}
+                          </h2>
+                          {!share.link ? (
+                            <>
+                              <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                                {t(
+                                  'Người nhận mở được MỘT lần, mở xong là xóa. Mã hóa ngay trên máy bạn — server không đọc được.',
+                                  'The recipient can open it ONCE, then it is deleted. Encrypted on your device — the server cannot read it.'
+                                )}
+                              </p>
+                              {share.ids.length > 0 && (
+                                <div className="mb-2.5 rounded-xl border border-line bg-well px-3 py-2 text-[0.78rem] text-text-main">
+                                  <div className="mb-0.5 text-[0.7rem] text-text-dark">{t(`Gửi kèm ${share.ids.length} mục`, `Sending ${share.ids.length} item(s)`)}</div>
+                                  <div className="truncate">
+                                    {decoded
+                                      .filter((d) => share.ids.includes(d.id))
+                                      .map((d) => d.titleText)
+                                      .join(', ')}
+                                  </div>
+                                </div>
+                              )}
+                              <textarea
+                                value={shareMsg}
+                                onChange={(e) => setShareMsg(e.target.value.slice(0, 20000))}
+                                placeholder={
+                                  share.ids.length
+                                    ? t('Lời nhắn kèm (không bắt buộc)', 'Add a message (optional)')
+                                    : t('Viết nội dung cần gửi — mật khẩu, mã, địa chỉ…', 'Write what you want to send — a password, a code, an address…')
+                                }
+                                className={`${inputCls} mb-2.5 ${share.ids.length ? 'h-20' : 'h-32'} resize-none`}
+                              />
+                              <div className="mx-1 mb-1 text-[0.72rem] text-text-dark">{t('Tự hủy nếu chưa ai mở sau', 'Self-destructs if unopened after')}</div>
+                              <div className="mb-3 grid grid-cols-3 gap-1.5">
+                                {([[3600, '1 giờ', '1 hour'], [86400, '1 ngày', '1 day'], [604800, '7 ngày', '7 days']] as const).map(([sec, vi, en]) => (
+                                  <button
+                                    key={sec}
+                                    onClick={() => setShareTtl(sec)}
+                                    className={`h-9 rounded-xl border text-[0.8rem] transition ${
+                                      shareTtl === sec
+                                        ? 'border-[color:var(--c-danger-line)] bg-[color:var(--c-danger-tint)] font-semibold text-danger'
+                                        : 'border-line text-text-main hover:text-text-light'
+                                    }`}
+                                  >
+                                    {t(vi, en)}
+                                  </button>
+                                ))}
+                              </div>
+                              {error && <p className="mb-2 text-[0.78rem] text-danger">{error}</p>}
+                              <button
+                                onClick={() => void createShare()}
+                                disabled={!!busy || (!shareMsg.trim() && !share.ids.length)}
+                                className="kk-pill-btn kk-sel-export h-auto w-full justify-center py-3 text-[0.92rem] disabled:opacity-50"
+                              >
+                                {busy ? <Loader2 size={17} className="animate-spin" /> : <Flame size={17} />}{' '}
+                                {busy || t('Tạo link tự hủy', 'Create self-destruct link')}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <p className="mx-1 mb-3 text-[0.78rem] leading-snug text-text-dark">
+                                {t(
+                                  `Gửi link này cho đúng người. Mở được 1 lần; tự hủy sau ${shareTtl === 3600 ? '1 giờ' : shareTtl === 86400 ? '1 ngày' : '7 ngày'} nếu chưa ai mở. Ai có link đều mở được — đừng đăng công khai.`,
+                                  `Send this link to the right person only. It opens once; it self-destructs after ${shareTtl === 3600 ? '1 hour' : shareTtl === 86400 ? '1 day' : '7 days'} if unopened. Anyone with the link can open it — don't post it publicly.`
+                                )}
+                              </p>
+                              <div className="mono mb-2.5 select-all break-all rounded-xl border border-line bg-well px-3 py-2 text-[0.72rem] text-text-main">{share.link}</div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <button onClick={() => void copyShareLink()} className="kk-pill-btn h-auto justify-center py-3 text-[0.86rem]">
+                                  <Copy size={16} /> {t('Chép link', 'Copy link')}
+                                </button>
+                                <button
+                                  onClick={() => tg.shareUrl(share.link, t('🔥 Tin nhắn tự hủy — chỉ mở được 1 lần', '🔥 Self-destructing message — opens once'))}
+                                  className="kk-pill-btn kk-sel-export h-auto justify-center py-3 text-[0.86rem]"
+                                >
+                                  <Send size={16} /> {t('Gửi qua Telegram', 'Send via Telegram')}
+                                </button>
+                              </div>
+                            </>
+                          )}
+                          <button onClick={closeShare} className="mt-2 h-11 w-full rounded-xl text-[0.86rem] text-text-dark transition hover:text-text-light">
+                            {share.link ? t('Xong', 'Done') : t('Hủy', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {addSheet && (
                       <div className="fixed inset-0 z-50 flex items-end justify-center">
                         <button
@@ -4979,6 +5189,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                               <FolderPlus size={18} /> {t('Thư mục mới', 'New folder')}
                             </button>
                           </div>
+                          <button
+                            onClick={() => {
+                              setAddSheet(false);
+                              openShare([]);
+                            }}
+                            className="kk-sheet-btn mt-2.5 w-full"
+                          >
+                            <Flame size={18} className="text-danger" /> {t('Tin nhắn tự hủy', 'Self-destructing message')}
+                          </button>
                           <button
                             onClick={() => setAddSheet(false)}
                             className="mt-2 h-11 w-full rounded-xl text-[0.86rem] text-text-dark transition hover:text-text-light"

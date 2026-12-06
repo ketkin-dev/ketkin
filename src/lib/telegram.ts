@@ -287,6 +287,18 @@ export const tg = {
     post('web_app_open_link', browser ? { url, try_browser: browser } : { url });
   },
 
+  /**
+   * Mở hộp "Chia sẻ" của Telegram (chọn chat để gửi link) — t.me/share/url. Ngoài Telegram: tab mới.
+   */
+  shareUrl(url: string, text = ''): void {
+    const q = `url=${encodeURIComponent(url)}${text ? `&text=${encodeURIComponent(text)}` : ''}`;
+    if (!inTelegram || !versionAtLeast('6.1')) {
+      window.open(`https://t.me/share/url?${q}`, '_blank', 'noopener');
+      return;
+    }
+    post('web_app_open_tg_link', { path_full: `/share/url?${q}` });
+  },
+
   /** Hỏi lại trước khi đóng app (đang gõ dở / đang gửi). */
   setClosingConfirmation(need: boolean): void {
     if (!versionAtLeast('6.2') || closingConfirm === need) return;

@@ -642,17 +642,17 @@ export async function deleteRemoteAccount(): Promise<void> {
  * mã ngay trên máy. Server không có khóa (khóa nằm sau dấu # của link).
  */
 
-/** Gửi bản mã hóa, trả id (cần đăng nhập như đồng bộ). */
-export async function uploadHandoff(body: Blob): Promise<string> {
+/** Gửi bản mã hóa, trả id (cần đăng nhập như đồng bộ). ttl (giây): 600 / 3600 / 86400 / 604800. */
+export async function uploadHandoff(body: Blob, ttl?: number): Promise<string> {
   if (!syncEnabled()) throw new HttpError(503, 'NO_SERVER');
-  const res = await authed('/api/handoff', { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } });
+  const res = await authed(`/api/handoff${ttl ? `?ttl=${ttl}` : ''}`, { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } });
   if (!res.ok) throw await httpError(res);
   const id = ((await res.json()) as { id?: unknown }).id;
   if (typeof id !== 'string') throw new HttpError(502, 'BAD_HANDOFF');
   return id;
 }
 
-/** Trang /dl: lấy bản mã hóa (không cần đăng nhập — id ngẫu nhiên 128 bit). */
+/** Trang /dl, /s: lấy bản mã hóa (không cần đăng nhập — id ngẫu nhiên 128 bit). Server xóa ngay sau khi gửi. */
 export async function fetchHandoff(id: string): Promise<ArrayBuffer> {
   const res = await request(`/api/handoff/${encodeURIComponent(id)}`, { auth: false });
   if (!res.ok) throw await httpError(res);
