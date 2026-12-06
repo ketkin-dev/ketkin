@@ -1,5 +1,10 @@
 # Két Kín - trang thái ban chay
 
+## v56b (2026-12-06) — ảnh xem trước khi chia sẻ link
+- `public/og.png` 1200×630 (logo két nền trong + "KetKin", "Két riêng mã hóa đầu-cuối ngay trong Telegram", câu tiếng Anh, nhãn ketkin.app / Mã nguồn mở; font Space Grotesk + Be Vietnam Pro). Vẽ bằng Chrome headless từ một trang HTML tạm, không có trong repo.
+- index.html thêm thẻ og:* (title, description 2 thứ tiếng, image 1200×630, locale vi_VN/en_US) + twitter:card summary_large_image.
+- Telegram giữ bản xem trước cũ ("demo mã hóa & chống giả user_id" của trước v38): làm mới bằng @WebpageBot (gửi https://ketkin.app → "Update preview again"). Người dùng đã làm 1 lần, tiêu đề mới đã hiện; sau khi bản này lên cần làm lại để có ảnh.
+
 ## v56 (2026-12-06) — đếm người dùng và lượt mở theo link quảng cáo (CẦN cập nhật server VPS)
 - Link nguồn: `t.me/KetKinAppBot?startapp=<nguồn>` (cần Main Mini App trong @BotFather) hoặc `ketkin.app/?src=<nguồn>`. App (`reportSource`, lib/sync.ts; `tgStartParam`, lib/telegram.ts) gửi `POST /api/stats/open` 1 lần mỗi nguồn mỗi máy (nhớ ở localStorage `ketkin.src.v1`).
 - Server `server/src/routes/stats.js`: chỉ cộng số theo (nguồn, ngày) vào DATA_DIR/stats/opens.json, ghi mỗi phút + lúc tắt; không lưu tài khoản / ID Telegram / IP; tối đa 200 nguồn (dư → "khac"), giữ 400 ngày, 10 lần/phút/IP. Không có API đọc.
