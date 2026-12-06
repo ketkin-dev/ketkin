@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v59e (2026-12-06) — ô nhập 12 từ tắt kiểm tra chính tả
+- Theo góp ý bên ngoài: 2 ô nhập 12 từ (màn mở két → "12 từ khóa", và Cài đặt → Đổi mật khẩu → "Dùng 12 từ") chưa tắt kiểm tra chính tả → tùy trình duyệt (vd Chrome "kiểm tra chính tả nâng cao"), nội dung có thể bị gửi tới dịch vụ chính tả. Thêm `spellCheck={false}`, `autoCorrect="off"`, `autoCapitalize="none"`, `autoComplete="off"`, `data-lpignore`, `data-1p-ignore` (giống ô kiểm tra 12 từ lúc tạo két, vốn đã có).
+- Nháp cũ dạng rõ (v1): mã hiện tại mã hóa lại khi mở két (đã thử, xem mục mã hóa nháp). Định dạng v1 chỉ có trước bản công khai đầu tiên trên GitHub (2026-12-04).
+- Cloudflare Web Analytics vẫn đang tự chèn beacon vào trang (CSP chặn) → cần tắt trong bảng điều khiển Cloudflare.
+- Đã thử cục bộ: cả 2 ô có spellcheck=false, autocorrect/autocapitalize/autocomplete off.
+
 ## v59d (2026-12-06) — cập nhật cài đặt vân tay / Face ID
 - Nút Bật / Tắt mới trong Cài đặt. Không cần cập nhật server.
 

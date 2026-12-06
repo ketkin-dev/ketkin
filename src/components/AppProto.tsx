@@ -4287,6 +4287,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           className={`${inputCls} h-24 resize-none`}
                           value={unlockSeed}
                           onChange={(e) => setUnlockSeed(e.target.value)}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          data-lpignore="true"
+                          data-1p-ignore
                           placeholder={t('từ 1 từ 2 từ 3 …', 'word 1 word 2 word 3 …')}
                         />
                       </Field>
@@ -5707,6 +5713,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 className={`${inputCls} h-20 resize-none`}
                                 value={cpSeed}
                                 onChange={(e) => setCpSeed(e.target.value)}
+                                autoComplete="off"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                data-lpignore="true"
+                                data-1p-ignore
                                 placeholder={t('từ 1 từ 2 từ 3 …', 'word 1 word 2 word 3 …')}
                               />
                               {deviceHasPw && (
