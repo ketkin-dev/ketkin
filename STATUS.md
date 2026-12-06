@@ -1,5 +1,8 @@
 # Két Kín - trang thái ban chay
 
+## v59c (2026-12-06) — bỏ mục "Tự khóa két" trong Cài đặt
+- Trùng với nút "tự khóa sau … phút" ở màn chính (bấm để đổi 2 → 5 → 10 phút → tắt), nên bỏ khỏi Cài đặt. Cài đặt đã lưu (`ketkin.autolock.v1`) giữ nguyên.
+
 ## v59b (2026-12-06) — hỏi chuyển vân tay / Face ID sang két phụ
 - Vấn đề: bật vân tay ở két chính rồi mới tạo két phụ → bị ép quét vân tay vẫn mở két chính.
 - Tạo két phụ khi vân tay đang mở két chính: hỏi ngay "Chuyển … sang két phụ?" (dùng luôn mật khẩu vừa gõ, không hỏi lại). Đồng ý → khóa vân tay mới cho két phụ, két chính bỏ lớp bọc vân tay, mở bằng mật khẩu. "Giữ ở két chính" → không đổi.

@@ -5606,39 +5606,6 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       </section>
                     )}
 
-                    <section className="mb-5">
-                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
-                        <Timer size={14} /> {t('Tự khóa két', 'Auto-lock')}
-                      </div>
-                      <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
-                        {t(
-                          'Không thao tác quá thời gian này thì két tự khóa: khóa két bị xóa khỏi bộ nhớ, phải nhập lại mật khẩu.',
-                          'After this long without activity the vault locks itself: the vault key is wiped from memory and the password is needed again.'
-                        )}
-                      </p>
-                      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={t('Tự khóa két', 'Auto-lock')}>
-                        {AUTO_LOCK_STEPS.map((m) => {
-                          const on = autoLockMin === m;
-                          return (
-                            <button
-                              key={m}
-                              role="radio"
-                              aria-checked={on}
-                              onClick={() => setAutoLockMin(m)}
-                              className={`flex items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[0.76rem] transition ${
-                                on
-                                  ? 'border-primary-main font-semibold text-primary-light shadow-[inset_0_0_0_1px_var(--c-primary-main)]'
-                                  : 'border-line bg-chip-faint font-medium text-text-dark hover:text-text-light'
-                              }`}
-                            >
-                              {on && <Check size={12} />}
-                              {m ? t(`${m} phút`, `${m} min`) : t('Tắt', 'Off')}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </section>
-
                     {canSaveToFolder && (
                       <section className="mb-5">
                         <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
