@@ -29,7 +29,7 @@
 
 ## v56d (2026-12-06) — stats.mjs / payments.mjs đọc đúng thư mục dữ liệu
 - Trên VPS, /etc/ketkin/server.env không có DATA_DIR (systemd đặt riêng cho dịch vụ) → 2 script rơi về ./data (/opt/ketkin/app/server/data) — đọc nhầm chỗ: báo "chưa có lượt mở" dù dịch vụ đã ghi /opt/ketkin/data/stats/opens.json, số két cũng có thể sai. Giờ mặc định /opt/ketkin/data (KETKIN_DATA_DIR / DATA_DIR để đổi), stats.mjs in "Thư mục dữ liệu: …" ở đầu.
-- Đã kiểm trên web thật: ketkin.app/?src=kiemtra_claude → server nhận (file 35 byte đúng 1 dòng kiemtra_claude). Cloudflare Web Analytics đang tự chèn beacon nhưng CSP chặn — nên tắt trong dashboard.
+- Đã kiểm trên web thật: ketkin.app/?src=kiemtra → server nhận (file 35 byte đúng 1 dòng kiemtra). Cloudflare Web Analytics đang tự chèn beacon nhưng CSP chặn — nên tắt trong dashboard.
 
 ## v56c (2026-12-06) — sửa đếm link ?startapp= + icon màn chờ
 - Lỗi: bấm t.me/KetKinAppBot?startapp=… mở được app nhưng không được đếm. Telegram gửi tham số ở query (?tgWebAppStartParam=…) và trong initData (start_param), không ở #. `tgStartParam` (lib/telegram.ts) giờ đọc query → # → start_param trong tgWebAppData. Đã thử cục bộ cả 2 kiểu → 204, nhớ đúng nguồn.
