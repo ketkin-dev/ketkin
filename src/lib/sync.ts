@@ -521,6 +521,14 @@ export function startSync(): void {
   // két phụ (két giả) chỉ nằm trên máy: không đồng bộ, nhưng trông như vừa đồng bộ xong
   if (V.isDecoy()) {
     setStatus({ state: 'idle', error: '', lastSyncAt: status.lastSyncAt ?? Date.now() });
+    // mỗi lần ghi: "Đang đồng bộ…" một lúc rồi cập nhật giờ, như két thật
+    V.setOnSaved(() => {
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        setStatus({ state: 'syncing', error: '' });
+        pushTimer = setTimeout(() => setStatus({ state: 'idle', error: '', lastSyncAt: Date.now() }), 900 + Math.random() * 900);
+      }, 1500);
+    });
     return;
   }
   active = true;
