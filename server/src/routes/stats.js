@@ -14,6 +14,10 @@ import { config } from '../config.js';
 import { rateLimit } from '../rateLimit.js';
 
 const SRC_RE = /^[a-z0-9_]{1,24}$/;
+// tên trùng thuộc tính sẵn có của object JS (__proto__, constructor…): từ chối — dùng làm khóa
+// object thường là sửa được prototype chung của cả tiến trình server (prototype pollution)
+const reserved = (src) => src in Object.prototype || src === 'prototype';
+const bag = () => Object.create(null);
 // không để ai lấp đầy file bằng hàng nghìn tên nguồn bịa: quá số này thì gộp vào "khac"
 const MAX_SOURCES = 200;
 const KEEP_DAYS = 400;
@@ -21,15 +25,20 @@ const KEEP_DAYS = 400;
 const dir = () => join(config.dataDir, 'stats');
 export const statsFile = () => join(dir(), 'opens.json');
 
-/** { [nguồn]: { [YYYY-MM-DD]: số lượt } } */
-let counts = {};
+/** { [nguồn]: { [YYYY-MM-DD]: số lượt } } — object KHÔNG có prototype */
+let counts = bag();
 let dirty = false;
 
 const loaded = fsp
   .readFile(statsFile(), 'utf8')
   .then((s) => {
     const v = JSON.parse(s);
-    if (v && typeof v === 'object') counts = v;
+    if (!v || typeof v !== 'object') return;
+    for (const [src, days] of Object.entries(v)) {
+      if (!SRC_RE.test(src) || reserved(src) || !days || typeof days !== 'object') continue;
+      counts[src] = bag();
+      for (const [d, n] of Object.entries(days)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isSafeInteger(n)) counts[src][d] = n;
+    }
   })
   .catch(() => {
     /* chưa có số liệu */
@@ -60,11 +69,11 @@ const router = express.Router();
 
 router.post('/open', rateLimit({ windowMs: 60_000, max: 10 }), express.json({ limit: '1kb' }), async (req, res) => {
   const raw = typeof req.body?.src === 'string' ? req.body.src.toLowerCase() : '';
-  if (!SRC_RE.test(raw)) return res.status(400).json({ error: 'bad src' });
+  if (!SRC_RE.test(raw) || reserved(raw)) return res.status(400).json({ error: 'bad src' });
   await loaded;
-  const src = counts[raw] || Object.keys(counts).length < MAX_SOURCES ? raw : 'khac';
+  const src = Object.hasOwn(counts, raw) || Object.keys(counts).length < MAX_SOURCES ? raw : 'khac';
   const day = new Date().toISOString().slice(0, 10);
-  const days = (counts[src] ??= {});
+  const days = (counts[src] ??= bag());
   days[day] = (days[day] || 0) + 1;
   dirty = true;
   res.status(204).end();

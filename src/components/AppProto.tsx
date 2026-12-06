@@ -2907,7 +2907,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     } catch (e) {
       const status = (e as { status?: number })?.status;
       setError(
-        status === 413
+        (e as { code?: string })?.code === 'ACCOUNT_FULL'
+          ? t('Bạn đang có quá nhiều file chờ người nhận mở (tối đa 300 MB). Đợi link được mở hoặc hết hạn rồi thử lại.', 'You have too many files waiting to be opened (max 300 MB). Wait until links are opened or expire, then try again.')
+          : status === 413
           ? t('Quá lớn để chuyển một lần (tối đa ~95 MB) — chọn ít file hơn.', 'Too large to send at once (max ~95 MB) — pick fewer files.')
           : t('Không chuyển được sang trình duyệt. Kiểm tra mạng rồi thử lại.', 'Could not send to the browser. Check the connection and try again.')
       );
@@ -3221,7 +3223,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     } catch (e) {
       const status = (e as { status?: number })?.status;
       setError(
-        status === 413
+        (e as { code?: string })?.code === 'ACCOUNT_FULL'
+          ? t('Bạn đang có quá nhiều file chờ người nhận mở (tối đa 300 MB). Đợi link được mở hoặc hết hạn rồi thử lại.', 'You have too many files waiting to be opened (max 300 MB). Wait until links are opened or expire, then try again.')
+          : status === 413
           ? t('Quá lớn để gửi một lần (tối đa ~90 MB) — chọn ít file hơn.', 'Too large to send at once (max ~90 MB) — pick fewer files.')
           : t('Không tạo được link. Kiểm tra mạng rồi thử lại.', 'Could not create the link. Check the connection and try again.')
       );

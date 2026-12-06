@@ -97,7 +97,7 @@ thử `/api/auth/register` bằng tay.
 | DELETE | `/api/blobs/:blobId` | Bearer | Xóa mềm: chuyển vào `.trash`, tự dọn sau `BLOB_TRASH_SECONDS` (mặc định 3 ngày). Trash vẫn tính vào quota. |
 | GET | `/api/account/storage` | Bearer | Gói đang dùng, hạn, hạn mức, đã dùng, file đang khóa, bảng giá (`products`), `payments` (đã mở bán chưa). |
 | POST | `/api/billing/invoice` | Bearer | Body `{product}` → `{link, slug}` hóa đơn Telegram Stars. Chưa bật bán → 404 `PAYMENTS_DISABLED`. |
-| POST | `/api/handoff?ttl=` | Bearer | Bản mã hóa dùng 1 lần (trang /dl: 10 phút; "Gửi tự hủy" /s: `ttl` = 3600 / 86400 / 604800 giây, giá trị khác → 400 `BAD_TTL`) → `{id, expiresIn}`. Tối đa 95 MB. |
+| POST | `/api/handoff?ttl=` | Bearer | Bản mã hóa dùng 1 lần (trang /dl: 10 phút; "Gửi tự hủy" /s: `ttl` = 3600 / 86400 / 604800 giây, giá trị khác → 400 `BAD_TTL`) → `{id, expiresIn}`. Tối đa 95 MB một bản; mỗi tài khoản giữ tối đa 300 MB bản chưa ai mở (`HANDOFF_MAX_ACCOUNT_BYTES`, vượt → 429 `ACCOUNT_FULL`), cả server 2 GB (`HANDOFF_MAX_TOTAL_BYTES`). |
 | GET | `/api/handoff/:id` | — | Trả bản mã hóa đúng **1 lần** rồi xóa (2 người mở cùng lúc: 1 người nhận, người kia 404). Hết hạn / đã mở → 404. Khóa giải mã nằm sau # của link, không tới server. |
 | POST | `/api/telegram/webhook` | bí mật webhook | Chỉ Telegram gọi: thanh toán, hoàn tiền, lệnh `/start` `/terms` `/paysupport`. |
 

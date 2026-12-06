@@ -1,5 +1,11 @@
 # Két Kín - trang thái ban chay
 
+## v60 (2026-12-06) — vá 2 lỗi server sau đợt tự kiểm tra bảo mật (CẦN cập nhật server VPS)
+- **Gửi tự hủy / tải qua Chrome**: kho chờ dùng chung 2 GB cả server, trước đây không giới hạn theo tài khoản → 1 tài khoản (20 bản 95 MB/phút, hạn 7 ngày) lấp đầy trong ~2 phút, mọi người khác bị `SERVER_FULL` tới 7 ngày. Giờ mỗi tài khoản giữ tối đa 300 MB bản chưa ai mở (`HANDOFF_MAX_ACCOUNT_BYTES`), vượt → 429 `ACCOUNT_FULL`; app báo rõ "quá nhiều file chờ người nhận mở". Sổ giữ chỗ chỉ trong RAM (acct → id → {bytes, hết hạn}), không ghi đĩa, không có chiều id → tài khoản; bản đã mở / hết hạn không còn tính; upload bị cắt giữa chừng trả lại chỗ.
+- **`/api/stats/open`** (không cần đăng nhập): `src="__proto__"` lọt qua bộ lọc tên → sửa prototype chung của cả tiến trình server (đã tái hiện: mọi object có thêm thuộc tính "YYYY-MM-DD"). Giờ từ chối tên trùng thuộc tính sẵn có của object (`__proto__`, `constructor`, …), sổ đếm dùng object không prototype, nạp file cũ chỉ nhận khóa hợp lệ.
+- Đợt kiểm tra cũng soát: header / CSP, CORS API, XSS, xem trước file, cầu nối Telegram, đăng nhập bằng chữ ký, đi xuyên thư mục, webhook thanh toán, initData, thư viện (0 lỗ hổng), bí mật trong repo / lịch sử — đạt. Còn ghi nhận (chưa làm): làm cạn kho thử thách đăng nhập bằng nhiều IP; API không qua Cloudflare (lộ IP VPS, không chống DDoS); chưa có header COOP.
+- Đã thử cục bộ: giới hạn thấp (3000 B) → bản thứ 4 của A bị 429, B vẫn gửi được, link đã mở không tính; `__proto__` / `constructor` → 400, `fb` → 204, object không bị sửa; nạp file thống kê có khóa `__proto__` không làm bẩn; `scripts/test-auth.mjs` (server cục bộ) đúng hết.
+
 ## v59e (2026-12-06) — ô nhập 12 từ tắt kiểm tra chính tả
 - Theo góp ý bên ngoài: 2 ô nhập 12 từ (màn mở két → "12 từ khóa", và Cài đặt → Đổi mật khẩu → "Dùng 12 từ") chưa tắt kiểm tra chính tả → tùy trình duyệt (vd Chrome "kiểm tra chính tả nâng cao"), nội dung có thể bị gửi tới dịch vụ chính tả. Thêm `spellCheck={false}`, `autoCorrect="off"`, `autoCapitalize="none"`, `autoComplete="off"`, `data-lpignore`, `data-1p-ignore` (giống ô kiểm tra 12 từ lúc tạo két, vốn đã có).
 - Nháp cũ dạng rõ (v1): mã hiện tại mã hóa lại khi mở két (đã thử, xem mục mã hóa nháp). Định dạng v1 chỉ có trước bản công khai đầu tiên trên GitHub (2026-12-04).
