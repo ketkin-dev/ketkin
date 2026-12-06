@@ -674,8 +674,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   /** chỉ tự hiện hộp quét 1 lần mỗi lần mở app (không hiện lại sau khi khóa tay / tự khóa) */
   const bioAutoTried = useRef(false);
   // Cài đặt → vân tay / Face ID. null = máy / Telegram không hỗ trợ
-  const [bioDevice, setBioDevice] = useState<{ type: BioType; on: boolean } | null>(null);
+  // on: vân tay mở két đang mở; decoy: (ở két chính) vân tay đang mở két phụ
+  const [bioDevice, setBioDevice] = useState<{ type: BioType; on: boolean; decoy: boolean } | null>(null);
   const [bioPwOpen, setBioPwOpen] = useState(false);
+  /** bật vân tay cho két nào (chỉ két chính có lựa chọn két phụ) */
+  const [bioTarget, setBioTarget] = useState<'main' | 'decoy'>('main');
   const [bioPw, setBioPw] = useState('');
   const [bioErr, setBioErr] = useState('');
   const [bioBusy, setBioBusy] = useState(false);
@@ -1889,6 +1892,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   /** Mở trang Cài đặt: hỏi trước máy này đã có mật khẩu chưa (đổi hay đặt mới). */
   function resetBio() {
     setBioPwOpen(false);
+    setBioTarget('main');
     setBioPw('');
     setBioErr('');
   }
@@ -1917,7 +1921,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         const info = await biometry.info();
         if (!info?.available) return;
         const has = await V.hasBiometricUnlock(bioVault).catch(() => false);
-        setBioDevice({ type: info.type, on: has && info.accessGranted && info.tokenSaved });
+        const dec = await V.decoyHasBiometric().catch(() => false);
+        const ok = info.accessGranted && info.tokenSaved;
+        setBioDevice({ type: info.type, on: has && ok, decoy: dec && ok });
       })();
     setForgetAsk(false);
     setDeviceHasPw(null);
@@ -1969,7 +1975,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   async function doBioOn() {
     const rec = V.loadVault() ?? meta;
     if (!rec || bioBusy || !bioDevice) return;
-    if (!bioPw) return setBioErr(t('Nhập mật khẩu máy này.', 'Enter this device’s password.'));
+    const toDecoy = bioTarget === 'decoy';
+    if (!bioPw) return setBioErr(toDecoy ? t('Nhập mật khẩu két phụ.', 'Enter the second vault’s password.') : t('Nhập mật khẩu máy này.', 'Enter this device’s password.'));
     setBioBusy(true);
     setBioErr('');
     try {
@@ -1988,14 +1995,23 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         if (!(await biometry.requestAccess(t('Mở két KetKin nhanh, không cần gõ mật khẩu', 'Unlock KetKin quickly without typing the password'))))
           throw new Error(t(`Chưa được phép dùng ${bioName(info.type)}.`, `Permission to use ${bioName(info.type)} was not granted.`));
       }
-      await V.enableBiometricUnlock(rec, bioPw, (token) => biometry.setToken(token));
-      setBioDevice({ ...bioDevice, on: true });
+      if (toDecoy) await V.enableDecoyBiometric(bioPw, (token) => biometry.setToken(token));
+      else await V.enableBiometricUnlock(rec, bioPw, (token) => biometry.setToken(token));
+      setBioDevice({ ...bioDevice, on: !toDecoy, decoy: toDecoy });
       resetBio();
-      setToast(t(`Đã bật mở két bằng ${bioName(bioDevice.type)} trên máy này.`, `${bioName(bioDevice.type)} unlock is on for this device.`));
+      setBioSwitchOpen(false);
+      createdDecoyPw.current = '';
+      setToast(
+        toDecoy
+          ? t(`Đã bật: ${bioName(bioDevice.type)} mở két phụ. Két chính mở bằng mật khẩu.`, `On: ${bioName(bioDevice.type)} opens the second vault. Open the main vault with its password.`)
+          : t(`Đã bật mở két bằng ${bioName(bioDevice.type)} trên máy này.`, `${bioName(bioDevice.type)} unlock is on for this device.`)
+      );
     } catch (e) {
       setBioErr(
         e instanceof V.WrongProofError
-          ? t('Mật khẩu không đúng.', 'Incorrect password.')
+          ? toDecoy
+            ? t('Mật khẩu két phụ không đúng.', 'Wrong password for the second vault.')
+            : t('Mật khẩu không đúng.', 'Incorrect password.')
           : e instanceof Error
             ? e.message
             : t('Không bật được. Thử lại.', 'Could not turn it on. Try again.')
@@ -2010,8 +2026,9 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setBioBusy(true);
     try {
       await V.disableBiometricUnlock(vaultId);
+      await V.disableDecoyBiometric();
       void biometry.clear();
-      setBioDevice({ ...bioDevice, on: false });
+      setBioDevice({ ...bioDevice, on: false, decoy: false });
       setBioUnlock(null);
       setToast(t(`Đã tắt mở két bằng ${bioName(bioDevice.type)}.`, `${bioName(bioDevice.type)} unlock is off.`));
     } catch {
@@ -2068,7 +2085,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       createdDecoyPw.current = '';
       setBioSwitchOpen(false);
       setBioSwitchPw('');
-      setBioDevice({ ...bioDevice, on: false });
+      setBioDevice({ ...bioDevice, on: false, decoy: true });
       setToast(
         t(
           `Đã chuyển: giờ ${bioName(bioDevice.type)} mở két phụ. Két chính mở bằng mật khẩu.`,
@@ -2096,8 +2113,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       // vân tay đang trỏ vào két phụ vừa xóa → bỏ khóa trong Telegram
       if (mainId && !(await V.hasBiometricUnlock(mainId).catch(() => false))) {
         void biometry.clear();
-        if (bioDevice) setBioDevice({ ...bioDevice, on: false });
-      }
+        if (bioDevice) setBioDevice({ ...bioDevice, on: false, decoy: false });
+      } else if (bioDevice) setBioDevice({ ...bioDevice, decoy: false });
       resetDecoy();
       setDecoyHas(false);
       setToast(t('Đã xóa két phụ trên máy này.', 'The second vault was deleted from this device.'));
@@ -5748,7 +5765,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           {t(`Mở két bằng ${bioName(bioDevice.type)}`, `Unlock with ${bioName(bioDevice.type)}`)}
                         </div>
                         <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
-                          {bioDevice.on
+                          {bioDevice.on || bioDevice.decoy
                             ? t(
                                 `Đang bật trên máy này. Xuất, xóa và gửi tự hủy vẫn hỏi mật khẩu. Tắt đi thì mở két lại bằng mật khẩu như cũ.`,
                                 `On for this device. Export, delete and self-destruct send still ask for the password. Turn it off to go back to the password.`
@@ -5758,59 +5775,106 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 `Unlock the vault on this device with ${bioName(bioDevice.type)} instead of typing the password. The unlock key is kept in the phone's secure storage and only released after a successful ${bioName(bioDevice.type)} scan — it is never sent anywhere and other devices are not affected.`
                               )}
                         </p>
-                        {bioDevice.on ? (
-                          <button className="vault-chip disabled:opacity-60" disabled={bioBusy} onClick={() => void doBioOff()}>
-                            <X size={12} /> {t('Tắt', 'Turn off')}
-                          </button>
-                        ) : deviceHasPw === false ? (
-                          <p className="text-[0.68rem] leading-snug text-text-dark">
-                            {t('Đặt mật khẩu cho máy này trước (mục ở trên).', 'Set a password for this device first (section above).')}
-                          </p>
-                        ) : !bioPwOpen ? (
-                          <button
-                            className="vault-chip"
-                            onClick={() => {
-                              setBioPwOpen(true);
-                              setBioErr('');
-                            }}
-                          >
-                            {bioDevice.type === 'face' ? <ScanFace size={12} /> : <FingerprintPattern size={12} />} {t('Bật', 'Turn on')}
-                          </button>
-                        ) : (
-                          <div className="rounded-xl border border-line bg-well-soft p-3">
-                            <Field label={t('Mật khẩu máy này (để xác nhận là bạn)', 'This device’s password (to confirm it’s you)')}>
-                              <input
-                                className={inputCls}
-                                type="password"
-                                value={bioPw}
-                                onChange={(e) => setBioPw(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && void doBioOn()}
-                                autoComplete="off"
-                                data-lpignore="true"
-                                data-1p-ignore
-                              />
-                            </Field>
-                            {bioErr && <p className="mb-2 text-[0.74rem] text-danger">{bioErr}</p>}
-                            <div className="grid grid-cols-2 gap-2">
-                              <button className={`${btnGhost} !py-2`} disabled={bioBusy} onClick={resetBio}>
-                                {t('Hủy', 'Cancel')}
-                              </button>
-                              <button className={`${btnPrimary} !py-2`} disabled={bioBusy} onClick={() => void doBioOn()}>
-                                {bioBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                                {bioBusy ? t('Đang bật…', 'Turning on…') : t('Bật', 'Turn on')}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                        {bioDevice.on && bioErr && <p className="mt-1.5 text-[0.74rem] text-danger">{bioErr}</p>}
-                        {decoyHas && (
-                          <p className="mt-2 text-[0.68rem] leading-snug text-text-dark">
-                            {t(
-                              `Vân tay chỉ mở được 1 két: bật ở két nào thì mở két đó. Sợ bị ép quét ${bioName(bioDevice.type)}? Vào két phụ và bật ở đó.`,
-                              `Biometrics open only one vault: the one where you turned it on. Worried about being forced to scan? Turn it on inside the second vault.`
-                            )}
-                          </p>
-                        )}
+                        {(() => {
+                          const anyOn = bioDevice.on || bioDevice.decoy;
+                          const chip = (lit: boolean) =>
+                            `flex min-w-[5.5rem] items-center justify-center gap-1 rounded-xl border px-3 py-1.5 text-[0.76rem] transition disabled:opacity-60 ${
+                              lit
+                                ? 'border-primary-main font-semibold text-primary-light shadow-[inset_0_0_0_1px_var(--c-primary-main)]'
+                                : 'border-line bg-chip-faint font-medium text-text-dark hover:text-text-light'
+                            }`;
+                          const ask = (target: 'main' | 'decoy') => {
+                            setBioTarget(target);
+                            setBioPw('');
+                            setBioErr('');
+                            setBioPwOpen(true);
+                          };
+                          return (
+                            <>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  role="switch"
+                                  aria-checked={anyOn}
+                                  className={chip(anyOn)}
+                                  disabled={bioBusy}
+                                  onClick={() => (anyOn ? void doBioOff() : ask('main'))}
+                                >
+                                  {bioDevice.type === 'face' ? <ScanFace size={12} /> : <FingerprintPattern size={12} />}{' '}
+                                  {anyOn ? t('Bật', 'On') : t('Tắt', 'Off')}
+                                </button>
+                                {/* chỉ két chính biết có két phụ: chọn két mà vân tay mở */}
+                                {decoyHas && (
+                                  <>
+                                    <button
+                                      role="radio"
+                                      aria-checked={bioDevice.decoy}
+                                      className={chip(bioDevice.decoy)}
+                                      disabled={bioBusy}
+                                      onClick={() => !bioDevice.decoy && ask('decoy')}
+                                    >
+                                      {bioDevice.decoy && <Check size={12} />} {t('Két phụ', 'Second')}
+                                    </button>
+                                    <button
+                                      role="radio"
+                                      aria-checked={bioDevice.on}
+                                      className={chip(bioDevice.on)}
+                                      disabled={bioBusy}
+                                      onClick={() => !bioDevice.on && ask('main')}
+                                    >
+                                      {bioDevice.on && <Check size={12} />} {t('Két chính', 'Main')}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                              {bioPwOpen &&
+                                (bioTarget === 'main' && deviceHasPw === false ? (
+                                  <p className="mt-2 text-[0.68rem] leading-snug text-text-dark">
+                                    {t('Đặt mật khẩu cho máy này trước (mục ở trên).', 'Set a password for this device first (section above).')}
+                                  </p>
+                                ) : (
+                                  <div className="mt-2 rounded-xl border border-line bg-well-soft p-3">
+                                    <Field
+                                      label={
+                                        bioTarget === 'decoy'
+                                          ? t('Mật khẩu két phụ', 'Second vault password')
+                                          : t('Mật khẩu máy này (để xác nhận là bạn)', 'This device’s password (to confirm it’s you)')
+                                      }
+                                    >
+                                      <input
+                                        className={inputCls}
+                                        type="password"
+                                        value={bioPw}
+                                        onChange={(e) => setBioPw(e.target.value)}
+                                        onKeyDown={(e) => e.key === 'Enter' && void doBioOn()}
+                                        autoComplete="off"
+                                        data-lpignore="true"
+                                        data-1p-ignore
+                                      />
+                                    </Field>
+                                    {bioErr && <p className="mb-2 text-[0.74rem] text-danger">{bioErr}</p>}
+                                    <div className="grid grid-cols-2 gap-2">
+                                      <button className={`${btnGhost} !py-2`} disabled={bioBusy} onClick={resetBio}>
+                                        {t('Hủy', 'Cancel')}
+                                      </button>
+                                      <button className={`${btnPrimary} !py-2`} disabled={bioBusy} onClick={() => void doBioOn()}>
+                                        {bioBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                        {bioBusy ? t('Đang bật…', 'Turning on…') : t('Bật', 'Turn on')}
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              {!bioPwOpen && bioErr && <p className="mt-1.5 text-[0.74rem] text-danger">{bioErr}</p>}
+                              {decoyHas && (
+                                <p className="mt-2 text-[0.68rem] leading-snug text-text-dark">
+                                  {t(
+                                    `Chọn két mà ${bioName(bioDevice.type)} mở — mỗi lúc chỉ 1 két. Sợ bị ép quét thì để ở két phụ.`,
+                                    `Choose which vault ${bioName(bioDevice.type)} opens — one at a time. Worried about being forced to scan? Keep it on the second vault.`
+                                  )}
+                                </p>
+                              )}
+                            </>
+                          );
+                        })()}
                       </section>
                     )}
 

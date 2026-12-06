@@ -1587,6 +1587,24 @@ export async function enableDecoyBiometric(password: string, saveToken: (token: 
   }
 }
 
+/** Đang ở két chính: vân tay / Face ID có đang mở két phụ không. */
+export async function decoyHasBiometric(): Promise<boolean> {
+  if (isDecoy()) return false;
+  const id = vaultIdIn(DECOY_KEY);
+  return !!(id && (await getDeviceTrust(id, DECOY_DB).catch(() => undefined))?.bioWrap);
+}
+
+/** Đang ở két chính: tắt vân tay / Face ID của két phụ (khóa trong kho của Telegram: UI tự xóa). */
+export async function disableDecoyBiometric(): Promise<void> {
+  if (isDecoy()) return;
+  const id = vaultIdIn(DECOY_KEY);
+  const trust = id ? await getDeviceTrust(id, DECOY_DB) : undefined;
+  if (!id || !trust?.bioWrap) return;
+  const rest = { ...trust };
+  delete rest.bioWrap;
+  await putDeviceTrust(id, rest, false, DECOY_DB);
+}
+
 /** Két chính hoặc két phụ của máy này đã bật vân tay / Face ID (màn mở két hiện nút). */
 export async function anyBiometricUnlock(): Promise<boolean> {
   for (const [key, db] of [
