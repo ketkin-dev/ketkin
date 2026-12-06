@@ -687,6 +687,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [decoyErr, setDecoyErr] = useState('');
   const [decoyBusy, setDecoyBusy] = useState(false);
   const [decoyDelAsk, setDecoyDelAsk] = useState(false);
+  // vân tay đang mở két chính → hỏi chuyển sang két phụ (bị ép quét thì ra két phụ)
+  const [bioSwitchOpen, setBioSwitchOpen] = useState(false);
+  const [bioSwitchPw, setBioSwitchPw] = useState('');
+  const [bioSwitchErr, setBioSwitchErr] = useState('');
+  /** mật khẩu két phụ vừa tạo — để chuyển vân tay ngay mà không hỏi lại; xóa khi xong / khóa két */
+  const createdDecoyPw = useRef('');
 
   // đặt mật khẩu cho máy này (sau khi mở bằng seed trên máy chưa từng đặt mật khẩu)
   const [devicePw, setDevicePw] = useState('');
@@ -1681,6 +1687,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setBusy('');
   }
 
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const bioName = (type: BioType) => (type === 'face' ? 'Face ID' : type === 'finger' ? t('vân tay', 'fingerprint') : t('vân tay / Face ID', 'biometrics'));
 
   /** Lỗi mở két cần người dùng quyết (bản két cũ hơn) hoặc két hỏng — true = đã xử lý xong. */
@@ -1892,6 +1899,10 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setDecoyPw2('');
     setDecoyErr('');
     setDecoyDelAsk(false);
+    setBioSwitchOpen(false);
+    setBioSwitchPw('');
+    setBioSwitchErr('');
+    createdDecoyPw.current = '';
   }
 
   function openSettings() {
@@ -2024,8 +2035,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       if (await V.verifyPassword(rec, decoyPw))
         throw new Error(t('Phải khác mật khẩu mở két chính.', 'It must differ from the password of your main vault.'));
       await V.createDecoy(decoyPw);
+      const pw = decoyPw;
       resetDecoy();
       setDecoyHas(true);
+      if (bioDevice?.on) {
+        // vân tay đang mở két chính: hỏi ngay có chuyển sang két phụ không
+        createdDecoyPw.current = pw;
+        setBioSwitchOpen(true);
+        return setDecoyBusy(false);
+      }
       setToast(
         t(
           'Đã tạo két phụ. Khóa két rồi gõ mật khẩu thứ hai để vào két phụ và thêm vài thứ vô hại.',
@@ -2034,6 +2052,37 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       );
     } catch (e) {
       setDecoyErr(e instanceof Error ? e.message : t('Không tạo được két phụ. Thử lại.', 'Could not create the second vault. Try again.'));
+    }
+    setDecoyBusy(false);
+  }
+
+  /** Chuyển vân tay / Face ID từ két chính sang két phụ (cần mật khẩu két phụ). */
+  async function doSwitchBio() {
+    if (decoyBusy || !bioDevice) return;
+    const pw = createdDecoyPw.current || bioSwitchPw;
+    if (!pw) return setBioSwitchErr(t('Nhập mật khẩu két phụ.', 'Enter the second vault’s password.'));
+    setDecoyBusy(true);
+    setBioSwitchErr('');
+    try {
+      await V.enableDecoyBiometric(pw, (token) => biometry.setToken(token));
+      createdDecoyPw.current = '';
+      setBioSwitchOpen(false);
+      setBioSwitchPw('');
+      setBioDevice({ ...bioDevice, on: false });
+      setToast(
+        t(
+          `Đã chuyển: giờ ${bioName(bioDevice.type)} mở két phụ. Két chính mở bằng mật khẩu.`,
+          `Done: ${bioName(bioDevice.type)} now opens the second vault. Open the main vault with its password.`
+        )
+      );
+    } catch (e) {
+      setBioSwitchErr(
+        e instanceof V.WrongProofError
+          ? t('Mật khẩu két phụ không đúng.', 'Wrong password for the second vault.')
+          : e instanceof Error
+            ? e.message
+            : t('Không chuyển được. Thử lại.', 'Could not switch. Try again.')
+      );
     }
     setDecoyBusy(false);
   }
@@ -2123,6 +2172,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     V.lock();
     // vừa khóa (tay hoặc tự khóa): không tự bật hộp quét vân tay / Face ID — người dùng tự bấm
     bioAutoTried.current = true;
+    createdDecoyPw.current = '';
     setRollback(null);
     resetChangePw();
     setPwReset(false);
@@ -5884,6 +5934,65 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </div>
                       )}
                       {decoyHas && decoyErr && <p className="mt-1.5 text-[0.74rem] text-danger">{decoyErr}</p>}
+                      {decoyHas && bioDevice?.on && (
+                        <div className="mt-2.5 rounded-xl border border-[color:var(--c-danger-line)] bg-[color:var(--c-danger-tint)] p-3">
+                          <p className="mb-2 flex items-start gap-1.5 text-[0.72rem] leading-snug text-text-light">
+                            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger" />
+                            {t(
+                              `${cap(bioName(bioDevice.type))} đang mở KÉT CHÍNH. Bị ép quét ${bioName(bioDevice.type)} thì két chính sẽ lộ. Chuyển sang mở két phụ? Két chính vẫn mở bằng mật khẩu như thường.`,
+                              `${cap(bioName(bioDevice.type))} currently opens your MAIN vault. If you are forced to scan, the main vault is exposed. Switch it to open the second vault? The main vault still opens with its password.`
+                            )}
+                          </p>
+                          {!bioSwitchOpen ? (
+                            <button
+                              className="vault-chip"
+                              onClick={() => {
+                                setBioSwitchOpen(true);
+                                setBioSwitchErr('');
+                              }}
+                            >
+                              {bioDevice.type === 'face' ? <ScanFace size={12} /> : <FingerprintPattern size={12} />}{' '}
+                              {t(`Chuyển ${bioName(bioDevice.type)} sang két phụ`, `Switch ${bioName(bioDevice.type)} to the second vault`)}
+                            </button>
+                          ) : (
+                            <>
+                              {!createdDecoyPw.current && (
+                                <Field label={t('Mật khẩu két phụ', 'Second vault password')}>
+                                  <input
+                                    className={inputCls}
+                                    type="password"
+                                    value={bioSwitchPw}
+                                    onChange={(e) => setBioSwitchPw(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && void doSwitchBio()}
+                                    autoComplete="off"
+                                    data-lpignore="true"
+                                    data-1p-ignore
+                                  />
+                                </Field>
+                              )}
+                              {bioSwitchErr && <p className="mb-2 text-[0.74rem] text-danger">{bioSwitchErr}</p>}
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  className={`${btnGhost} !py-2`}
+                                  disabled={decoyBusy}
+                                  onClick={() => {
+                                    setBioSwitchOpen(false);
+                                    setBioSwitchPw('');
+                                    setBioSwitchErr('');
+                                    createdDecoyPw.current = '';
+                                  }}
+                                >
+                                  {t('Giữ ở két chính', 'Keep on main vault')}
+                                </button>
+                                <button className={`${btnPrimary} !py-2`} disabled={decoyBusy} onClick={() => void doSwitchBio()}>
+                                  {decoyBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                  {t('Chuyển sang két phụ', 'Switch')}
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </section>
 
                     {deviceHasPw && (

@@ -1,5 +1,12 @@
 # Két Kín - trang thái ban chay
 
+## v59b (2026-12-06) — hỏi chuyển vân tay / Face ID sang két phụ
+- Vấn đề: bật vân tay ở két chính rồi mới tạo két phụ → bị ép quét vân tay vẫn mở két chính.
+- Tạo két phụ khi vân tay đang mở két chính: hỏi ngay "Chuyển … sang két phụ?" (dùng luôn mật khẩu vừa gõ, không hỏi lại). Đồng ý → khóa vân tay mới cho két phụ, két chính bỏ lớp bọc vân tay, mở bằng mật khẩu. "Giữ ở két chính" → không đổi.
+- Sau đó, mỗi lần mở Cài đặt két chính mà két phụ có + vân tay đang mở két chính: khung cảnh báo đỏ trong mục Két phụ + nút "Chuyển … sang két phụ" (gõ mật khẩu két phụ). Vẫn bật được từ trong két phụ như trước.
+- vaultStore `enableDecoyBiometric(password, saveToken)`: mở DEK két phụ bằng mật khẩu (DECOY_DB), bọc bằng khóa ngẫu nhiên mới, cất khóa vào Telegram, ghi bioWrap két phụ, xóa bioWrap két chính. Sai mật khẩu → "Mật khẩu két phụ không đúng.", khóa vân tay không đổi.
+- Không cần cập nhật server. Đã thử cục bộ (Telegram giả): cả 2 đường (ngay khi tạo / từ Cài đặt), sai mật khẩu báo lỗi, đúng → khóa đổi, khung cảnh báo biến mất, két chính hiện tắt vân tay; khóa → quét vân tay mở két phụ (rỗng). CHƯA thử trên điện thoại thật.
+
 ## v59 (2026-12-06) — két phụ (mật khẩu thứ hai, "két giả")
 - Cài đặt → "Két phụ (mật khẩu thứ hai)" → Tạo két phụ (mật khẩu phải khác mật khẩu két chính). Màn mở két không đổi: gõ mật khẩu két chính → két chính; gõ mật khẩu thứ hai → két phụ. Dùng khi bị ép mở két ngay tại chỗ.
 - Két phụ là két đầy đủ (thêm ghi chú / tài khoản / file, xem, tải, xuất, chọn, xóa, thư mục…) nhưng CHỈ nằm trên máy này: localStorage `ketkin.app.d1`, IndexedDB `ketkin.blobs.d1` (file + DeviceTrust), nháp `ketkin.drafts.d1`. vaultStore `switchSpace` đổi qua lại; lock() luôn về két chính.

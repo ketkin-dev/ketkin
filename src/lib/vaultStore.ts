@@ -1553,6 +1553,40 @@ export async function disableBiometricUnlock(vaultId: string): Promise<void> {
   await putDeviceTrust(vaultId, rest, false);
 }
 
+/**
+ * Đang ở két chính: chuyển vân tay / Face ID sang mở KÉT PHỤ (cần mật khẩu két phụ). Dùng khi đã bật
+ * vân tay cho két chính rồi mới tạo két phụ — bị ép quét thì ra két phụ. Két chính bỏ lớp bọc vân tay.
+ */
+export async function enableDecoyBiometric(password: string, saveToken: (token: string) => Promise<boolean>): Promise<void> {
+  if (isDecoy()) throw new Error(tr('Đang mở két phụ.', 'The second vault is open.'));
+  const id = vaultIdIn(DECOY_KEY);
+  const trust = id ? await getDeviceTrust(id, DECOY_DB) : undefined;
+  if (!id || !trust) throw new DeviceNotTrustedError();
+  let dekRaw: Uint8Array;
+  try {
+    ({ dekRaw } = await unwrapByPassword(password, fromB64(trust.salt), trust.wrapPw, !trust.pwKdf));
+  } catch {
+    throw new WrongProofError('password');
+  }
+  const k = randomBytes(32);
+  try {
+    const bioWrap = await seal(await importDekKey(k), dekRaw, bioAad(id));
+    if (!(await saveToken(toB64(k))))
+      throw new Error(tr('Điện thoại chưa cất được khóa vân tay / Face ID. Thử lại.', 'The phone could not store the biometric key. Try again.'));
+    await putDeviceTrust(id, { ...trust, bioWrap }, false, DECOY_DB);
+    const mainId = vaultIdIn(STORAGE_KEY);
+    const main = mainId ? await getDeviceTrust(mainId, DB_NAME).catch(() => undefined) : undefined;
+    if (mainId && main?.bioWrap) {
+      const rest = { ...main };
+      delete rest.bioWrap;
+      await putDeviceTrust(mainId, rest, false, DB_NAME);
+    }
+  } finally {
+    dekRaw.fill(0);
+    k.fill(0);
+  }
+}
+
 /** Két chính hoặc két phụ của máy này đã bật vân tay / Face ID (màn mở két hiện nút). */
 export async function anyBiometricUnlock(): Promise<boolean> {
   for (const [key, db] of [
