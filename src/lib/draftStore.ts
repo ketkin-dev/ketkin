@@ -44,13 +44,25 @@ export type SealedDraftQueue = { v: 2; savedAt: number; sealed: Cipher };
 export type DraftQueue = LegacyDraftQueue | SealedDraftQueue;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+/** DB nháp đang dùng: của két chính hoặc của két phụ (lib/vaultStore.ts, isDecoy). */
+let dbName = DB_NAME;
+
+/** vaultStore gọi khi đổi giữa két chính và két phụ — mỗi két có hàng nháp riêng. */
+export function setDraftSpace(decoy: boolean): void {
+  const want = decoy ? 'ketkin.drafts.d1' : DB_NAME;
+  if (want === dbName) return;
+  dbName = want;
+  const old = dbPromise;
+  dbPromise = null;
+  void old?.then((db) => db.close()).catch(() => {});
+}
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
   let req: IDBOpenDBRequest;
   try {
-    req = indexedDB.open(DB_NAME, DB_VERSION);
+    req = indexedDB.open(dbName, DB_VERSION);
   } catch (e) {
     reject(e);
     return promise;

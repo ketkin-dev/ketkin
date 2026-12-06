@@ -30,6 +30,7 @@ import {
   type KdfParams,
 } from './crypto';
 import { tr } from './i18n';
+import { setDraftSpace } from './draftStore';
 import {
   deriveAuthSecret,
   authPublicKey,
@@ -44,6 +45,42 @@ export { generateSeed, isValidSeedPhrase };
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const STORAGE_KEY = 'ketkin.app.v1';
+
+/*
+ * Két phụ (mật khẩu thứ hai, "két giả"): gõ mật khẩu thứ hai ở màn mở két thì mở một két riêng có nội
+ * dung vô hại — để qua mặt khi bị ép mở két. Két phụ CHỈ nằm trên máy này: khóa localStorage riêng,
+ * IndexedDB riêng (file + DeviceTrust), hàng nháp riêng; không đồng bộ, không đăng nhập server
+ * (lib/sync.ts chặn khi isDecoy()). Khi két phụ đang mở, mọi hàm trong file này làm việc trên két phụ;
+ * lock() đưa về két chính.
+ */
+const DECOY_KEY = 'ketkin.app.d1';
+const DECOY_DB = 'ketkin.blobs.d1';
+let storageKey = STORAGE_KEY;
+
+/** Két đang mở (hoặc đang thử mở) là két phụ. */
+export function isDecoy(): boolean {
+  return storageKey === DECOY_KEY;
+}
+
+function switchSpace(decoy: boolean): void {
+  storageKey = decoy ? DECOY_KEY : STORAGE_KEY;
+  blobDb = decoy ? DECOY_DB : DB_NAME;
+  setDraftSpace(decoy);
+}
+
+/** Máy này đã tạo két phụ chưa. */
+export function hasDecoy(): boolean {
+  return localStorage.getItem(DECOY_KEY) !== null;
+}
+
+function vaultIdIn(key: string): string | null {
+  try {
+    const id = (JSON.parse(localStorage.getItem(key) || 'null') as { vaultId?: unknown } | null)?.vaultId;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
 const CHUNK_SIZE = 2 * 1024 * 1024; // 2MB / khối
 
 export type ItemType = 'note' | 'credential' | 'file';
@@ -432,6 +469,8 @@ async function putThumb(
 /* ------------------------------ IndexedDB ------------------------------ */
 
 const DB_NAME = 'ketkin.blobs.v1';
+/** DB đang dùng: DB_NAME (két chính) hoặc DECOY_DB (két phụ). */
+let blobDb = DB_NAME;
 const DB_STORE = 'chunks';
 /** Lớp khóa theo THIẾT BỊ — wrapPw sống ở đây, KHÔNG BAO GIỜ nằm trong VaultRecord
  * (localStorage) hay bất kỳ thứ gì có thể đồng bộ lên server sau này. Máy chưa có
@@ -468,9 +507,9 @@ export interface DeviceTrust {
   bioWrap?: Cipher;
 }
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(name = blobDb): Promise<IDBDatabase> {
   const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
-  const req = indexedDB.open(DB_NAME, 2);
+  const req = indexedDB.open(name, 2);
   req.onupgradeneeded = () => {
     if (!req.result.objectStoreNames.contains(DB_STORE)) req.result.createObjectStore(DB_STORE);
     if (!req.result.objectStoreNames.contains(TRUST_STORE)) req.result.createObjectStore(TRUST_STORE);
@@ -514,8 +553,8 @@ async function idbDel(id: string): Promise<void> {
   db.close();
 }
 
-async function getDeviceTrust(vaultId: string): Promise<DeviceTrust | undefined> {
-  const db = await openDb();
+async function getDeviceTrust(vaultId: string, dbName = blobDb): Promise<DeviceTrust | undefined> {
+  const db = await openDb(dbName);
   const { promise, resolve, reject } = Promise.withResolvers<DeviceTrust | undefined>();
   const tx = db.transaction(TRUST_STORE, 'readonly');
   const req = tx.objectStore(TRUST_STORE).get(vaultId);
@@ -526,15 +565,15 @@ async function getDeviceTrust(vaultId: string): Promise<DeviceTrust | undefined>
   return out;
 }
 
-async function putDeviceTrust(vaultId: string, trust: DeviceTrust, keep = true): Promise<void> {
+async function putDeviceTrust(vaultId: string, trust: DeviceTrust, keep = true, dbName = blobDb): Promise<void> {
   // bọc lại mật khẩu (đổi KDF, dời từ két cũ…) không được làm rơi lớp bọc khóa đăng nhập
   // hay lớp bọc vân tay / Face ID (cả 2 bọc DEK / khóa đăng nhập — đổi mật khẩu không đổi DEK)
   if (keep && (!trust.authWrap || !trust.bioWrap)) {
-    const prev = await getDeviceTrust(vaultId);
+    const prev = await getDeviceTrust(vaultId, dbName);
     if (prev?.authWrap && !trust.authWrap) trust = { ...trust, authWrap: prev.authWrap };
     if (prev?.bioWrap && !trust.bioWrap) trust = { ...trust, bioWrap: prev.bioWrap };
   }
-  const db = await openDb();
+  const db = await openDb(dbName);
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   const tx = db.transaction(TRUST_STORE, 'readwrite');
   tx.objectStore(TRUST_STORE).put(trust, vaultId);
@@ -738,6 +777,7 @@ export function lock(): void {
   setAuthSecret(null);
   setIndex(null);
   indexRev = 0;
+  switchSpace(false);
 }
 
 /* ------------------- chỉ mục két: mã hóa nguyên khối ------------------- */
@@ -933,7 +973,7 @@ type DiskVault = StoredVault | (VaultRecord & { index?: undefined; rev?: undefin
 
 function readDisk(): DiskVault | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     return raw ? (JSON.parse(raw) as DiskVault) : null;
   } catch {
     return null;
@@ -986,9 +1026,9 @@ async function writeVault(v: VaultRecord, opts: { stamp?: boolean } = {}): Promi
     // chưa mở chỉ mục (đang trong lúc mở két / nâng cấp lớp bọc): chỉ đổi phần đầu
     if (disk?.index) {
       const out: StoredVault = { ...header, schema: disk.schema, index: disk.index, rev: disk.rev };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+      localStorage.setItem(storageKey, JSON.stringify(out));
     } else {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(v));
+      localStorage.setItem(storageKey, JSON.stringify(v));
     }
     return;
   }
@@ -1004,7 +1044,7 @@ async function writeVault(v: VaultRecord, opts: { stamp?: boolean } = {}): Promi
   const rev = indexRev + 1;
   const index = await seal(dekKey, padJson(JSON.stringify(next)), indexAad(v.vaultId, rev));
   const out: StoredVault = { ...header, schema: Math.max(header.schema ?? 0, 5), index, rev };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+  localStorage.setItem(storageKey, JSON.stringify(out));
   setIndex(next);
   indexRev = rev;
   bumpSeenRev(v.vaultId, rev);
@@ -1134,7 +1174,7 @@ function asStoredVault(x: unknown): StoredVault {
 export function importRemoteVault(remote: unknown): VaultRecord {
   if (readDisk()) throw new Error(tr('máy này đã có két', 'this device already has a vault'));
   const r = forServer(asStoredVault(remote));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(r));
+  localStorage.setItem(storageKey, JSON.stringify(r));
   setSyncedRev(r.vaultId, r.rev);
   return loadVault()!;
 }
@@ -1191,7 +1231,7 @@ export function integrateRemote(remote: unknown): Promise<'adopted' | 'merged'> 
     let result: 'adopted' | 'merged';
     if (!localDirty && r.rev > indexRev) {
       const out: StoredVault = { ...forServer(d as StoredVault), index: r.index, rev: r.rev };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+      localStorage.setItem(storageKey, JSON.stringify(out));
       setIndex(normalizeIndex(theirs));
       indexRev = r.rev;
       bumpSeenRev(d.vaultId, r.rev);
@@ -1488,6 +1528,16 @@ export async function enableBiometricUnlock(
     const now = await getDeviceTrust(meta.vaultId);
     if (!now) throw new DeviceNotTrustedError();
     await putDeviceTrust(meta.vaultId, { ...now, bioWrap });
+    // Telegram chỉ giữ 1 khóa cho bot → vân tay mở đúng 1 két: két kia bỏ lớp bọc cũ (đã vô dụng)
+    const other = otherSpace();
+    if (other) {
+      const t = await getDeviceTrust(other.id, other.db).catch(() => undefined);
+      if (t?.bioWrap) {
+        const rest = { ...t };
+        delete rest.bioWrap;
+        await putDeviceTrust(other.id, rest, false, other.db);
+      }
+    }
   } finally {
     dekRaw.fill(0);
     k.fill(0);
@@ -1503,8 +1553,41 @@ export async function disableBiometricUnlock(vaultId: string): Promise<void> {
   await putDeviceTrust(vaultId, rest, false);
 }
 
-/** Mở két bằng khóa Telegram trả về sau khi quét vân tay / Face ID thành công. */
+/** Két chính hoặc két phụ của máy này đã bật vân tay / Face ID (màn mở két hiện nút). */
+export async function anyBiometricUnlock(): Promise<boolean> {
+  for (const [key, db] of [
+    [STORAGE_KEY, DB_NAME],
+    [DECOY_KEY, DECOY_DB],
+  ] as const) {
+    const id = vaultIdIn(key);
+    if (id && (await getDeviceTrust(id, db).catch(() => undefined))?.bioWrap) return true;
+  }
+  return false;
+}
+
+/**
+ * Mở két bằng khóa Telegram trả về sau khi quét vân tay / Face ID. Khóa đó thuộc két chính hoặc két
+ * phụ (bật ở két nào thì mở két đó): thử két chính trước, không được thì két phụ. Ném lỗi = không két nào.
+ */
 export async function unlockWithBiometric(meta: VaultRecord, token: string): Promise<void> {
+  try {
+    await unlockSpaceWithBiometric(meta, token);
+    return;
+  } catch (e) {
+    if (!hasDecoy()) throw e;
+  }
+  switchSpace(true);
+  try {
+    const decoy = loadVault();
+    if (!decoy) throw new DeviceNotTrustedError();
+    await unlockSpaceWithBiometric(decoy, token);
+  } catch (e) {
+    lock();
+    throw e;
+  }
+}
+
+async function unlockSpaceWithBiometric(meta: VaultRecord, token: string): Promise<void> {
   const trust = await getDeviceTrust(meta.vaultId);
   if (!trust?.bioWrap) throw new DeviceNotTrustedError();
   const k = fromB64(token);
@@ -2157,12 +2240,15 @@ export async function decryptAll(): Promise<{ title: string; type: ItemType; bod
 }
 
 export function resetVault(): void {
+  const decoy = isDecoy();
   const d = readDisk();
   if (d) {
     localStorage.removeItem(seenRevKey(d.vaultId));
     localStorage.removeItem(syncedRevKey(d.vaultId));
   }
-  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(storageKey);
+  // xóa két chính = xóa hết, kể cả két phụ; đang ở két phụ thì chỉ xóa két phụ
+  if (!decoy) dropDecoyStorage();
   dekKey = null;
   pendingDekRaw = null;
   setAuthSecret(null);
@@ -2170,10 +2256,126 @@ export function resetVault(): void {
   indexRev = 0;
   // xóa luôn ciphertext file + DeviceTrust (cùng 1 DB) trong máy
   try {
-    indexedDB.deleteDatabase(DB_NAME);
+    indexedDB.deleteDatabase(blobDb);
   } catch {
     /* bỏ qua */
   }
+  switchSpace(false);
+}
+
+function dropDecoyStorage(): void {
+  const id = vaultIdIn(DECOY_KEY);
+  if (id) localStorage.removeItem(seenRevKey(id));
+  localStorage.removeItem(DECOY_KEY);
+  try {
+    indexedDB.deleteDatabase(DECOY_DB);
+    indexedDB.deleteDatabase(DECOY_DRAFT_DB);
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+/* --------------------------- két phụ (két giả) --------------------------- */
+
+const DECOY_DRAFT_DB = 'ketkin.drafts.d1';
+
+/**
+ * Tạo két phụ rỗng cho máy này, mở bằng `password` (phải khác mật khẩu két chính). Không đụng tới
+ * két đang mở. Két phụ có 12 từ ngẫu nhiên bị bỏ đi ngay (không ai giữ) — chỉ để có mã tài khoản trông
+ * như thật trong Cài đặt; nó không bao giờ đăng nhập server.
+ */
+export async function createDecoy(password: string): Promise<void> {
+  if (hasDecoy()) throw new Error(tr('Máy này đã có két phụ.', 'This device already has a second vault.'));
+  const dek = randomBytes(32);
+  const seed = generateSeed(12);
+  const auth = await deriveAuthSecret(seed);
+  try {
+    const saltPw = randomBytes(16);
+    const saltSeed = randomBytes(16);
+    const key = await importDekKey(dek);
+    const vaultId = newId();
+    const rev = 1;
+    const out: StoredVault = {
+      schema: 5,
+      vaultId,
+      saltSeed: toB64(saltSeed),
+      wrapSeed: await gcmEncrypt(await kekFromSeed(seed, saltSeed), dek),
+      seedKdf: KDF_PARAMS,
+      createdAt: Date.now(),
+      index: await seal(key, padJson(JSON.stringify({ folders: [], items: [], gone: [] })), indexAad(vaultId, rev)),
+      rev,
+    };
+    await putDeviceTrust(
+      vaultId,
+      {
+        salt: toB64(saltPw),
+        wrapPw: await gcmEncrypt(await kekFromPassword(canonicalPw(password), saltPw), dek),
+        pwKdf: KDF_PARAMS,
+        createdAt: Date.now(),
+        authWrap: await seal(key, auth, authAad(vaultId)),
+      },
+      false,
+      DECOY_DB
+    );
+    localStorage.setItem(DECOY_KEY, JSON.stringify(out));
+    bumpSeenRev(vaultId, rev);
+  } finally {
+    dek.fill(0);
+    auth.fill(0);
+  }
+}
+
+/** Xóa két phụ của máy này (dữ liệu + mật khẩu). Két chính không đổi. */
+export async function deleteDecoy(): Promise<void> {
+  if (isDecoy()) throw new Error(tr('Đang mở két phụ.', 'The second vault is open.'));
+  dropDecoyStorage();
+}
+
+/**
+ * Mở két phụ bằng mật khẩu thứ hai (gọi khi mật khẩu không mở được két chính). true = đã mở, mọi hàm
+ * từ giờ làm việc trên két phụ cho tới khi lock(). false = không phải mật khẩu két phụ.
+ */
+export async function unlockDecoy(password: string): Promise<boolean> {
+  if (!hasDecoy()) return false;
+  switchSpace(true);
+  try {
+    const meta = loadVault();
+    if (!meta) throw new DeviceNotTrustedError();
+    await unlockWithPassword(meta, password);
+    return true;
+  } catch {
+    lock();
+    return false;
+  }
+}
+
+function otherSpace(): { id: string; db: string } | null {
+  const id = isDecoy() ? vaultIdIn(STORAGE_KEY) : hasDecoy() ? vaultIdIn(DECOY_KEY) : null;
+  return id ? { id, db: isDecoy() ? DB_NAME : DECOY_DB } : null;
+}
+
+/**
+ * Mật khẩu này có mở được két CÒN LẠI không (két chính khi đang ở két phụ, hoặc ngược lại) — 2 két
+ * không được trùng mật khẩu, nếu không gõ mật khẩu đó sẽ luôn ra két chính.
+ */
+export async function opensOtherVault(password: string): Promise<boolean> {
+  const other = otherSpace();
+  if (!other) return false;
+  const trust = await getDeviceTrust(other.id, other.db).catch(() => undefined);
+  if (!trust) return false;
+  try {
+    (await unwrapByPassword(password, fromB64(trust.salt), trust.wrapPw, !trust.pwKdf)).dekRaw.fill(0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Ước lượng dung lượng két đang mở (file + ảnh thu nhỏ) — Cài đặt của két phụ hiện số này. */
+export function approxUsedBytes(): number {
+  let n = 0;
+  for (const it of indexCache?.items ?? []) n += (it.size ?? 0) + (it.thumb?.size ?? 0);
+  return n;
 }
 
 /* ------------------------------ tiện ích UI ---------------------------- */

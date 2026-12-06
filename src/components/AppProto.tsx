@@ -679,6 +679,14 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [bioPw, setBioPw] = useState('');
   const [bioErr, setBioErr] = useState('');
   const [bioBusy, setBioBusy] = useState(false);
+  // Cài đặt → két phụ (mật khẩu thứ hai). decoyHas: máy có két phụ (luôn false khi đang ở két phụ)
+  const [decoyHas, setDecoyHas] = useState(false);
+  const [decoyOpen, setDecoyOpen] = useState(false);
+  const [decoyPw, setDecoyPw] = useState('');
+  const [decoyPw2, setDecoyPw2] = useState('');
+  const [decoyErr, setDecoyErr] = useState('');
+  const [decoyBusy, setDecoyBusy] = useState(false);
+  const [decoyDelAsk, setDecoyDelAsk] = useState(false);
 
   // đặt mật khẩu cho máy này (sau khi mở bằng seed trên máy chưa từng đặt mật khẩu)
   const [devicePw, setDevicePw] = useState('');
@@ -1707,7 +1715,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     }
     setBusy(t('Đang mở két…', 'Unlocking…'));
     try {
-      await V.unlockWithBiometric(rec, token);
+      await V.unlockWithBiometric(rec, token); // có thể là két phụ
+      setMeta(V.loadVault());
       await enterVault(false);
     } catch (e) {
       if (!unlockBlocked(e)) {
@@ -1728,7 +1737,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (screen !== 'unlock' || !meta) return;
     let gone = false;
     void (async () => {
-      const has = await V.hasBiometricUnlock(meta.vaultId).catch(() => false);
+      const has = await V.anyBiometricUnlock().catch(() => false);
       const info = has ? await biometry.info() : null;
       const ready = !!info?.available && info.accessGranted && info.tokenSaved;
       if (gone) return;
@@ -1789,8 +1798,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     );
     setError('');
     try {
-      if (unlockMode === 'pw') await V.unlockWithPassword(rec, unlockPw);
-      else await V.unlockWithSeed(rec, unlockSeed, { resetPassword: pwReset });
+      if (unlockMode === 'pw') {
+        try {
+          await V.unlockWithPassword(rec, unlockPw);
+        } catch (e) {
+          // không mở được két chính: có thể là mật khẩu của két phụ
+          if (e instanceof V.VaultRollbackError || !(await V.unlockDecoy(unlockPw))) throw e;
+          setMeta(V.loadVault());
+        }
+      } else await V.unlockWithSeed(rec, unlockSeed, { resetPassword: pwReset });
       setUnlockPw('');
       setUnlockSeed('');
       await enterVault(false);
@@ -1870,9 +1886,19 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setBioErr('');
   }
 
+  function resetDecoy() {
+    setDecoyOpen(false);
+    setDecoyPw('');
+    setDecoyPw2('');
+    setDecoyErr('');
+    setDecoyDelAsk(false);
+  }
+
   function openSettings() {
     resetChangePw();
     resetBio();
+    resetDecoy();
+    setDecoyHas(!V.isDecoy() && V.hasDecoy());
     setBioDevice(null);
     const bioVault = meta?.vaultId;
     if (bioVault)
@@ -1906,6 +1932,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setCpErr('');
     setCpBusy(true);
     try {
+      // 2 két (chính / phụ) không được trùng mật khẩu — câu báo không nói lộ là có két kia
+      if (await V.opensOtherVault(cpNew)) {
+        setCpErr(t('Không dùng được mật khẩu này. Chọn mật khẩu khác.', 'This password cannot be used. Choose another one.'));
+        setCpBusy(false);
+        return;
+      }
       await V.changeDevicePassword(rec, proofPw ? { password: cpCur } : { seed: cpSeed }, cpNew);
       const had = deviceHasPw;
       resetChangePw();
@@ -1977,11 +2009,66 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setBioBusy(false);
   }
 
+  /** Cài đặt → tạo két phụ: mật khẩu thứ hai mở một két riêng, chỉ trên máy này. */
+  async function doCreateDecoy() {
+    const rec = V.loadVault() ?? meta;
+    if (!rec || decoyBusy) return;
+    const issue = passwordIssue(decoyPw);
+    if (issue) return setDecoyErr(issue);
+    if (decoyPw !== decoyPw2) return setDecoyErr(t('Hai lần nhập mật khẩu không khớp.', 'The two passwords don’t match.'));
+    setDecoyBusy(true);
+    setDecoyErr('');
+    try {
+      // đang ở két phụ: trông như thật nhưng không tạo gì (không có két phụ lồng trong két phụ)
+      if (V.isDecoy()) throw new Error(t('Không tạo được két phụ lúc này. Thử lại sau.', 'Could not create the second vault right now. Try again later.'));
+      if (await V.verifyPassword(rec, decoyPw))
+        throw new Error(t('Phải khác mật khẩu mở két chính.', 'It must differ from the password of your main vault.'));
+      await V.createDecoy(decoyPw);
+      resetDecoy();
+      setDecoyHas(true);
+      setToast(
+        t(
+          'Đã tạo két phụ. Khóa két rồi gõ mật khẩu thứ hai để vào két phụ và thêm vài thứ vô hại.',
+          'Second vault created. Lock, then type the second password to enter it and add a few harmless things.'
+        )
+      );
+    } catch (e) {
+      setDecoyErr(e instanceof Error ? e.message : t('Không tạo được két phụ. Thử lại.', 'Could not create the second vault. Try again.'));
+    }
+    setDecoyBusy(false);
+  }
+
+  async function doDeleteDecoy() {
+    if (decoyBusy || V.isDecoy()) return;
+    setDecoyBusy(true);
+    try {
+      const mainId = (V.loadVault() ?? meta)?.vaultId;
+      await V.deleteDecoy();
+      // vân tay đang trỏ vào két phụ vừa xóa → bỏ khóa trong Telegram
+      if (mainId && !(await V.hasBiometricUnlock(mainId).catch(() => false))) {
+        void biometry.clear();
+        if (bioDevice) setBioDevice({ ...bioDevice, on: false });
+      }
+      resetDecoy();
+      setDecoyHas(false);
+      setToast(t('Đã xóa két phụ trên máy này.', 'The second vault was deleted from this device.'));
+    } catch {
+      setDecoyErr(t('Không xóa được két phụ. Thử lại.', 'Could not delete the second vault. Try again.'));
+    }
+    setDecoyBusy(false);
+  }
+
   /** Cài đặt → Quên máy này: khóa két, bỏ mật khẩu của máy; lần sau phải mở bằng 12 từ. */
   async function doForgetDevice() {
     const vaultId = (V.loadVault() ?? meta)?.vaultId;
     if (!vaultId) return;
     setForgetAsk(false);
+    if (V.isDecoy()) {
+      // két phụ: chỉ khóa (két chính và mật khẩu của nó giữ nguyên), câu báo như thường
+      await doLock();
+      setToast(t('Đã quên máy này. Lần sau mở két ở đây phải gõ 12 từ.', 'This device was forgotten. Unlocking here now needs the 12 words.'));
+      return;
+    }
     await doLock();
     try {
       await V.forgetThisDevice(vaultId);
@@ -2923,10 +3010,22 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       }
     }
     Sync.stopSync();
-    V.resetVault();
+    const wasDecoy = V.isDecoy();
+    await D.clearAll(); // nháp của két đang mở (két phụ có hàng nháp riêng)
+    V.resetVault(); // két phụ: chỉ xóa két phụ, két chính còn nguyên
     purgeThumbCache();
     persistedFiles.current.clear();
-    await D.clearAll();
+    if (wasDecoy) {
+      setDecoded([]);
+      setFolders([]);
+      setPending([]);
+      setCurrentFolder(null);
+      setActive(null);
+      setMeta(V.loadVault());
+      setScreen('unlock');
+      setToast(t('Đã xóa tài khoản và toàn bộ dữ liệu trên máy này.', 'Account and all data on this device have been deleted.'));
+      return;
+    }
     setMeta(null);
     setDecoded([]);
     setFolders([]);
@@ -5687,8 +5786,105 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                           </div>
                         )}
                         {bioDevice.on && bioErr && <p className="mt-1.5 text-[0.74rem] text-danger">{bioErr}</p>}
+                        {decoyHas && (
+                          <p className="mt-2 text-[0.68rem] leading-snug text-text-dark">
+                            {t(
+                              `Vân tay chỉ mở được 1 két: bật ở két nào thì mở két đó. Sợ bị ép quét ${bioName(bioDevice.type)}? Vào két phụ và bật ở đó.`,
+                              `Biometrics open only one vault: the one where you turned it on. Worried about being forced to scan? Turn it on inside the second vault.`
+                            )}
+                          </p>
+                        )}
                       </section>
                     )}
+
+                    <section className="mb-5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                        <LockKeyhole size={14} /> {t('Két phụ (mật khẩu thứ hai)', 'Second vault (second password)')}
+                      </div>
+                      <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                        {decoyHas
+                          ? t(
+                              'Máy này đã có két phụ. Gõ mật khẩu thứ hai ở màn mở két để vào. Két phụ chỉ nằm trên máy này, không đồng bộ.',
+                              'This device has a second vault. Type the second password on the unlock screen to enter it. It stays on this device only and is not synced.'
+                            )
+                          : t(
+                              'Gõ mật khẩu thứ hai ở màn mở két sẽ mở một két riêng — bỏ vào đó vài thứ vô hại. Bị ép mở két thì gõ mật khẩu này. Màn mở két không có dấu hiệu gì cho biết có két phụ. Két phụ chỉ nằm trên máy này, không đồng bộ.',
+                              'Typing a second password on the unlock screen opens a separate vault — put a few harmless things in it. If you are forced to open the vault, type this password. Nothing on the unlock screen shows that a second vault exists. It stays on this device only and is not synced.'
+                            )}
+                      </p>
+                      {decoyHas ? (
+                        !decoyDelAsk ? (
+                          <button className="vault-chip" onClick={() => setDecoyDelAsk(true)}>
+                            <Trash2 size={12} /> {t('Xóa két phụ', 'Delete the second vault')}
+                          </button>
+                        ) : (
+                          <div className="rounded-xl border border-danger/25 bg-danger/[0.04] p-3">
+                            <p className="mb-2 text-[0.72rem] leading-snug text-text-light">
+                              {t(
+                                'Xóa két phụ và mọi thứ trong đó trên máy này? Két chính không bị ảnh hưởng.',
+                                'Delete the second vault and everything in it on this device? Your main vault is not affected.'
+                              )}
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button className={`${btnGhost} !py-2`} disabled={decoyBusy} onClick={() => setDecoyDelAsk(false)}>
+                                {t('Hủy', 'Cancel')}
+                              </button>
+                              <button className={`${btnPrimary} !py-2`} disabled={decoyBusy} onClick={() => void doDeleteDecoy()}>
+                                {decoyBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} {t('Xóa', 'Delete')}
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      ) : !decoyOpen ? (
+                        <button
+                          className="vault-chip"
+                          onClick={() => {
+                            setDecoyOpen(true);
+                            setDecoyErr('');
+                          }}
+                        >
+                          <Plus size={12} /> {t('Tạo két phụ', 'Create a second vault')}
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-line bg-well-soft p-3">
+                          <Field label={t('Mật khẩu thứ hai', 'Second password')}>
+                            <input
+                              className={inputCls}
+                              type="password"
+                              value={decoyPw}
+                              onChange={(e) => setDecoyPw(e.target.value)}
+                              autoComplete="new-password"
+                              data-lpignore="true"
+                              data-1p-ignore
+                            />
+                          </Field>
+                          <PwRules value={decoyPw} t={t} />
+                          <Field label={t('Nhập lại mật khẩu thứ hai', 'Confirm the second password')}>
+                            <input
+                              className={inputCls}
+                              type="password"
+                              value={decoyPw2}
+                              onChange={(e) => setDecoyPw2(e.target.value)}
+                              onKeyDown={(e) => e.key === 'Enter' && void doCreateDecoy()}
+                              autoComplete="new-password"
+                              data-lpignore="true"
+                              data-1p-ignore
+                            />
+                          </Field>
+                          {decoyErr && <p className="mb-2 text-[0.74rem] text-danger">{decoyErr}</p>}
+                          <div className="grid grid-cols-2 gap-2">
+                            <button className={`${btnGhost} !py-2`} disabled={decoyBusy} onClick={resetDecoy}>
+                              {t('Hủy', 'Cancel')}
+                            </button>
+                            <button className={`${btnPrimary} !py-2`} disabled={decoyBusy} onClick={() => void doCreateDecoy()}>
+                              {decoyBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                              {decoyBusy ? t('Đang tạo…', 'Creating…') : t('Tạo két phụ', 'Create')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {decoyHas && decoyErr && <p className="mt-1.5 text-[0.74rem] text-danger">{decoyErr}</p>}
+                    </section>
 
                     {deviceHasPw && (
                       <section className="mb-5">

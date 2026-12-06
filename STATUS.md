@@ -1,5 +1,14 @@
 # Két Kín - trang thái ban chay
 
+## v59 (2026-12-06) — két phụ (mật khẩu thứ hai, "két giả")
+- Cài đặt → "Két phụ (mật khẩu thứ hai)" → Tạo két phụ (mật khẩu phải khác mật khẩu két chính). Màn mở két không đổi: gõ mật khẩu két chính → két chính; gõ mật khẩu thứ hai → két phụ. Dùng khi bị ép mở két ngay tại chỗ.
+- Két phụ là két đầy đủ (thêm ghi chú / tài khoản / file, xem, tải, xuất, chọn, xóa, thư mục…) nhưng CHỈ nằm trên máy này: localStorage `ketkin.app.d1`, IndexedDB `ketkin.blobs.d1` (file + DeviceTrust), nháp `ketkin.drafts.d1`. vaultStore `switchSpace` đổi qua lại; lock() luôn về két chính.
+- Không bao giờ chạm server (lib/sync.ts): startSync / syncNow bỏ qua, ensureSession ném lỗi (không đăng nhập, không tạo tài khoản, không dùng phiên của két chính), deleteRemoteAccount bỏ qua. Trông vẫn như thật: trạng thái "Đã đồng bộ", có mã tài khoản (từ 12 từ ngẫu nhiên bị bỏ), Dung lượng = gói miễn phí với dung lượng của két phụ (bảng giá nhớ từ lần két chính hỏi server), mục Két phụ hiện như chưa tạo. Gửi tự hủy / Mở Chrome để tải / mua gói trong két phụ báo như mất mạng.
+- Vân tay / Face ID: Telegram giữ 1 khóa → mở đúng 1 két, bật ở két nào thì mở két đó (bật ở két kia sẽ bỏ lớp bọc cũ). Cài đặt két chính gợi ý bật từ trong két phụ nếu sợ bị ép quét.
+- Đổi mật khẩu không cho trùng mật khẩu két kia (câu báo không nói lộ). Xóa két phụ từ két chính: xóa sạch DB + khóa vân tay nếu đang thuộc két phụ. "Xóa tài khoản" trong két phụ chỉ xóa két phụ rồi về màn mở két; xóa két chính / "Quên hết" xóa luôn két phụ. Thứ tự doWipe đổi: xóa nháp trước resetVault.
+- Giới hạn: người mở dữ liệu trình duyệt ra soi vẫn thấy có vùng dữ liệu thứ hai (không đọc được). 12 từ chỉ mở két chính; két phụ mất khi xóa dữ liệu app / đổi máy.
+- Đã thử cục bộ (Telegram giả): trùng mật khẩu → chặn; tạo → mở bằng mật khẩu 2 ra két rỗng, Cài đặt trông bình thường, 0 lần gọi server; thêm ghi chú; két chính còn nguyên, không lẫn; bật vân tay trong két phụ → quét mở két phụ, két chính hiện "Bật" + gợi ý; gửi tự hủy trong két phụ báo lỗi mạng; xóa két phụ → sạch DB, khóa vân tay xóa. CHƯA thử trên điện thoại thật; chưa thử tải file vào két phụ bằng tay (cùng đường code, khác DB).
+
 ## v58 (2026-12-06) — mở két bằng vân tay / Face ID (Telegram)
 - Cài đặt → "Mở két bằng vân tay" / "Face ID" (chỉ hiện khi Telegram ≥ 7.2 báo máy có cảm biến). Bật: nhập mật khẩu máy này → Telegram xin quyền 1 lần → xong. Màn mở két có nút "Mở bằng …"; mở app là tự hiện hộp quét 1 lần (sau khi khóa tay / tự khóa thì phải bấm nút, không tự bật).
 - Cách làm (lib/vaultStore.ts): khóa ngẫu nhiên 32 byte bọc DEK (AES-GCM, AAD 'bio'+vaultId) → `bioWrap` trong DeviceTrust (IndexedDB, chỉ máy này); khóa 32 byte cất vào kho sinh trắc học của Telegram (Keychain / Keystore, `web_app_biometry_update_token`), chỉ trả lại sau khi quét đúng (`web_app_biometry_request_auth`). Không gì gửi lên server. Phải có cả 2 nửa (IndexedDB + kho của máy) mới mở được.

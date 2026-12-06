@@ -3,7 +3,7 @@
   "app": "ketkin",
   "version": "0.0.0",
   "commit": null,
-  "root": "25588a34319312af9ba2c449e1a1f6348de8d81d7659f52ad2b453f775266482",
+  "root": "fcd4631a2c8115bcd4f56c1bfba1bb27fa502d4c3a28544d040d6714cf74f220",
   "builtWith": {
     "node": "26.14.0",
     "vite": "8.4.1"
@@ -135,9 +135,9 @@
       "bytes": 58746
     },
     {
-      "path": "assets/index-v7nIJXv4.js",
-      "sha256": "a72d02477e8ef681badeac331e83be7365c8b7a43c34f27d5044295fafe3d541",
-      "bytes": 529789
+      "path": "assets/index-DaF0QbNC.js",
+      "sha256": "250a040e2bdc2d78cc4c349dec932e10ba2c11c0a91bcc0bd4a8c3c88603fb7c",
+      "bytes": 538877
     },
     {
       "path": "assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2",
@@ -476,7 +476,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "9111e9d683e65ed694f0c65ddf10c8932691652047e3160946b2a8d39d1aaed5",
+      "sha256": "f678e0455ae3c3d006789a51bf38c6264ebb5a00880f7c82c51fce11cb23f276",
       "bytes": 2457
     },
     {

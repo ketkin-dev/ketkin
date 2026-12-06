@@ -204,6 +204,8 @@ async function signIn(sign: Signer, allowRegister: boolean): Promise<'ok' | 'no-
 }
 
 async function ensureSession(allowRegister = true): Promise<'ok' | 'no-account'> {
+  // két phụ không bao giờ đăng nhập / tạo tài khoản, cũng không dùng phiên của két chính
+  if (V.isDecoy()) throw new HttpError(503, 'OFFLINE');
   if (token && Date.now() < tokenUntil) return 'ok';
   token = null;
   const local = V.localSyncRecord();
@@ -365,7 +367,7 @@ let active = false;
  * auto = gọi tự động (sau khi ghi, định kỳ…): bỏ qua khi đang chờ người dùng mở Telegram.
  */
 export function syncNow(auto = false): Promise<void> {
-  if (!SYNC_ORIGIN || !active) return Promise.resolve();
+  if (!SYNC_ORIGIN || !active || V.isDecoy()) return Promise.resolve();
   if (auto && status.state === 'needs-telegram') return Promise.resolve();
   if (running) {
     again = true;
@@ -516,6 +518,11 @@ const onOnline = () => void syncNow(true);
 /** Gọi khi két vừa mở (chỉ mục đã giải mã): bắt đầu đồng bộ nền. */
 export function startSync(): void {
   if (!SYNC_ORIGIN || active) return;
+  // két phụ (két giả) chỉ nằm trên máy: không đồng bộ, nhưng trông như vừa đồng bộ xong
+  if (V.isDecoy()) {
+    setStatus({ state: 'idle', error: '', lastSyncAt: status.lastSyncAt ?? Date.now() });
+    return;
+  }
   active = true;
   V.setOnSaved(schedulePush);
   V.setRemoteBlobSource(downloadBlob);
@@ -595,11 +602,52 @@ export interface StorageInfo {
 /** Gói + dung lượng của tài khoản. null = chưa nối server / chưa có tài khoản / server cũ chưa có gói. */
 export async function getStorage(): Promise<StorageInfo | null> {
   if (!SYNC_ORIGIN) return null;
+  if (V.isDecoy()) return decoyStorage();
   if ((await ensureSession(false)) === 'no-account') return null;
   const res = await authed('/api/account/storage');
   if (res.status === 404) return null;
   if (!res.ok) throw await httpError(res);
-  return (await res.json()) as StorageInfo;
+  const info = (await res.json()) as StorageInfo;
+  rememberPlans(info);
+  return info;
+}
+
+/*
+ * Két phụ: Cài đặt → Dung lượng hiện gói miễn phí với đúng dung lượng của két phụ. Bảng giá / hạn mức
+ * lấy từ lần két chính hỏi server gần nhất (chỉ số chung, không có gói hay dung lượng thật của bạn).
+ */
+const PLANS_KEY = 'ketkin.plans.v1';
+type PlanCatalog = Pick<StorageInfo, 'plans' | 'freeQuota' | 'maxFileBytes' | 'payments' | 'products'>;
+function rememberPlans(i: StorageInfo): void {
+  const c: PlanCatalog = { plans: i.plans, freeQuota: i.freeQuota, maxFileBytes: i.maxFileBytes, payments: i.payments, products: i.products };
+  try {
+    localStorage.setItem(PLANS_KEY, JSON.stringify(c));
+  } catch {
+    /* hết chỗ: thôi */
+  }
+}
+function decoyStorage(): StorageInfo {
+  let c: Partial<PlanCatalog> = {};
+  try {
+    c = JSON.parse(localStorage.getItem(PLANS_KEY) || '{}') as Partial<PlanCatalog>;
+  } catch {
+    /* dùng mặc định */
+  }
+  const freeQuota = typeof c.freeQuota === 'number' ? c.freeQuota : 2 * 1024 ** 3;
+  return {
+    plan: 'free',
+    until: null,
+    plans: c.plans ?? {},
+    quota: freeQuota,
+    used: V.approxUsedBytes(),
+    lockedBytes: 0,
+    lockedCount: 0,
+    locked: [],
+    freeQuota,
+    maxFileBytes: typeof c.maxFileBytes === 'number' ? c.maxFileBytes : 300 * 1024 ** 2,
+    payments: c.payments ?? false,
+    products: c.products ?? [],
+  };
 }
 
 /** Tạo hóa đơn Telegram Stars cho 1 sản phẩm; app mở bằng tg.openInvoice(slug). */
@@ -619,7 +667,7 @@ export function isLockedError(e: unknown): boolean {
  * MỚI — token một mình không đủ. Chưa từng có tài khoản thì không có gì để xóa.
  */
 export async function deleteRemoteAccount(): Promise<void> {
-  if (!SYNC_ORIGIN) return;
+  if (!SYNC_ORIGIN || V.isDecoy()) return; // két phụ không có gì trên server
   if ((await ensureSession(false)) === 'no-account') return;
   for (let attempt = 0; attempt < 2; attempt++) {
     const nonce = await challenge('delete');
