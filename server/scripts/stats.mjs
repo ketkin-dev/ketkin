@@ -7,7 +7,8 @@
  * Link nguồn: t.me/KetKinAppBot?startapp=<nguồn>  hoặc  https://ketkin.app/?src=<nguồn>
  * (nguồn: chữ thường a-z, số, dấu _, tối đa 24 ký tự — vd fb, tiktok, nhom_abc).
  * Mỗi máy chỉ được đếm 1 lần cho mỗi nguồn. Server ghi xuống đĩa mỗi phút → số có thể trễ ~1 phút.
- * Đọc cấu hình từ /etc/ketkin/server.env (đổi bằng ENV_FILE=...).
+ * Đọc cấu hình từ /etc/ketkin/server.env (đổi bằng ENV_FILE=...); dữ liệu ở /opt/ketkin/data
+ * (đổi bằng DATA_DIR=... hoặc KETKIN_DATA_DIR=...).
  */
 
 import fs from 'node:fs/promises';
@@ -15,6 +16,9 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: process.env.ENV_FILE || '/etc/ketkin/server.env' });
+// server.env trên VPS thường không ghi DATA_DIR (systemd đặt riêng cho dịch vụ) → mặc định đúng chỗ
+// dịch vụ ghi, giống backup.sh / audit-vps.sh; KHÔNG để rơi về ./data (thư mục khác, số sai).
+if (!process.env.DATA_DIR) process.env.DATA_DIR = process.env.KETKIN_DATA_DIR || '/opt/ketkin/data';
 const { config } = await import('../src/config.js');
 const { statsFile } = await import('../src/routes/stats.js');
 
@@ -33,6 +37,8 @@ async function times(dir, pick) {
 }
 const created = await times('accounts', async (f) => Number(JSON.parse(await fs.readFile(f, 'utf8')).createdAt) || 0);
 const written = await times('vaults', async (f) => (await fs.stat(f)).mtimeMs);
+console.log(`Thư mục dữ liệu: ${config.dataDir}
+`);
 console.log('NGƯỜI DÙNG (mỗi két = 1 tài khoản)');
 const row = (label, n) => console.log(`  ${label.padEnd(28)}${n}`);
 row('tổng số két', created.length);

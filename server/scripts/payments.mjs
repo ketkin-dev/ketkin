@@ -14,6 +14,9 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: process.env.ENV_FILE || '/etc/ketkin/server.env' });
+// server.env trên VPS thường không ghi DATA_DIR (systemd đặt riêng cho dịch vụ) → mặc định đúng chỗ
+// dịch vụ ghi, giống backup.sh / audit-vps.sh; KHÔNG để rơi về ./data (thư mục khác, số sai).
+if (!process.env.DATA_DIR) process.env.DATA_DIR = process.env.KETKIN_DATA_DIR || '/opt/ketkin/data';
 const { config } = await import('../src/config.js');
 const { callBot } = await import('../src/telegramBot.js');
 const { getPayment, recordRefund } = await import('../src/plans.js');

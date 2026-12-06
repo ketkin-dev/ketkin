@@ -1,5 +1,9 @@
 # Két Kín - trang thái ban chay
 
+## v56d (2026-12-06) — stats.mjs / payments.mjs đọc đúng thư mục dữ liệu
+- Trên VPS, /etc/ketkin/server.env không có DATA_DIR (systemd đặt riêng cho dịch vụ) → 2 script rơi về ./data (/opt/ketkin/app/server/data) — đọc nhầm chỗ: báo "chưa có lượt mở" dù dịch vụ đã ghi /opt/ketkin/data/stats/opens.json, số két cũng có thể sai. Giờ mặc định /opt/ketkin/data (KETKIN_DATA_DIR / DATA_DIR để đổi), stats.mjs in "Thư mục dữ liệu: …" ở đầu.
+- Đã kiểm trên web thật: ketkin.app/?src=kiemtra_claude → server nhận (file 35 byte đúng 1 dòng kiemtra_claude). Cloudflare Web Analytics đang tự chèn beacon nhưng CSP chặn — nên tắt trong dashboard.
+
 ## v56c (2026-12-06) — sửa đếm link ?startapp= + icon màn chờ
 - Lỗi: bấm t.me/KetKinAppBot?startapp=… mở được app nhưng không được đếm. Telegram gửi tham số ở query (?tgWebAppStartParam=…) và trong initData (start_param), không ở #. `tgStartParam` (lib/telegram.ts) giờ đọc query → # → start_param trong tgWebAppData. Đã thử cục bộ cả 2 kiểu → 204, nhớ đúng nguồn.
 - Main Mini App đã bật trong BotFather (https://ketkin.app/, Fullsize). Màn chờ: icon `public/brand/splash-icon.svg` (512×512, 1 path, chỉ lệnh M/L/C/Z — BotFather không đọc được bản có lệnh A/H/V), nền #f1ede2 / #070d0b, header #f7f4ec / #0a1210.
