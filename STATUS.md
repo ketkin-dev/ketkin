@@ -1,5 +1,12 @@
 # Két Kín - trang thái ban chay
 
+## v58 (2026-12-06) — mở két bằng vân tay / Face ID (Telegram)
+- Cài đặt → "Mở két bằng vân tay" / "Face ID" (chỉ hiện khi Telegram ≥ 7.2 báo máy có cảm biến). Bật: nhập mật khẩu máy này → Telegram xin quyền 1 lần → xong. Màn mở két có nút "Mở bằng …"; mở app là tự hiện hộp quét 1 lần (sau khi khóa tay / tự khóa thì phải bấm nút, không tự bật).
+- Cách làm (lib/vaultStore.ts): khóa ngẫu nhiên 32 byte bọc DEK (AES-GCM, AAD 'bio'+vaultId) → `bioWrap` trong DeviceTrust (IndexedDB, chỉ máy này); khóa 32 byte cất vào kho sinh trắc học của Telegram (Keychain / Keystore, `web_app_biometry_update_token`), chỉ trả lại sau khi quét đúng (`web_app_biometry_request_auth`). Không gì gửi lên server. Phải có cả 2 nửa (IndexedDB + kho của máy) mới mở được.
+- Bật cần mật khẩu máy này (lấy lại DEK thô, két đang mở chỉ giữ khóa không xuất được). Đổi mật khẩu / quên mật khẩu giữ nguyên vân tay (DEK không đổi). Tắt, "Quên máy này", "Quên hết" xóa cả bioWrap lẫn khóa trong Telegram. Xuất, xóa, gửi tự hủy vẫn hỏi mật khẩu.
+- lib/telegram.ts: `biometry` (info / requestAccess / authenticate / setToken / clear / openSettings) theo đúng giao thức sự kiện của telegram-web-app.js. Ngoài Telegram (web ketkin.app) chưa có.
+- Đã thử cục bộ bằng Telegram giả (stub TelegramWebviewProxy): mật khẩu sai → không cất khóa; bật → khóa 44 ký tự; khóa két → nút hiện, không tự quét; quét hỏng → báo, vẫn khóa; khóa bị thay → báo dùng mật khẩu, vẫn khóa; quét đúng → vào két; mở lại app → tự quét 1 lần; tắt → bioWrap + khóa Telegram bị xóa, mật khẩu còn nguyên. CHƯA thử trên điện thoại thật.
+
 ## v57 (2026-12-06) — Gửi tự hủy (CẦN cập nhật server VPS)
 - Gửi tin / mục trong két cho người khác bằng link mở được ĐÚNG 1 LẦN, tự hủy sau 1 giờ / 1 ngày / 7 ngày nếu chưa ai mở. Người nhận không cần KetKin.
 - Gửi: nút "+" → "Tin nhắn tự hủy" (gõ tin) hoặc Chọn → tích mục → "Gửi tự hủy" (hỏi mật khẩu két như Xuất). Tài khoản / ghi chú thành chữ, file giải mã rồi gói kèm (tối đa 90 MB). Mã hóa bằng khóa dùng 1 lần (lib/handoff.ts, cùng cách /dl), link `https://ketkin.app/s?lang=…#<id>.<khóa>`; nút "Chép link", "Gửi qua Telegram" (`tg.shareUrl` → hộp chia sẻ của Telegram).

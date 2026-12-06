@@ -181,6 +181,97 @@ function applyTop(): void {
 let backVisible: boolean | null = null;
 let closingConfirm: boolean | null = null;
 
+/* ---------- vân tay / Face ID: Telegram BiometricManager (Telegram ≥ 7.2) ---------- */
+
+export type BioType = 'finger' | 'face' | 'unknown';
+export interface BioInfo {
+  available: boolean;
+  type: BioType;
+  accessRequested: boolean;
+  accessGranted: boolean;
+  tokenSaved: boolean;
+}
+let bioInfo: BioInfo | null = null;
+function readBioInfo(data: unknown): BioInfo {
+  const d = obj(data);
+  const available = d.available === true;
+  const requested = available && d.access_requested === true;
+  return {
+    available,
+    type: available && (d.type === 'finger' || d.type === 'face') ? d.type : 'unknown',
+    accessRequested: requested,
+    accessGranted: requested && d.access_granted === true,
+    tokenSaved: requested && d.token_saved === true,
+  };
+}
+const bioSupported = () => inTelegram && versionAtLeast('7.2');
+if (bioSupported()) on('biometry_info_received', (d) => (bioInfo = readBioInfo(d)));
+
+/** Gửi 1 sự kiện rồi chờ đúng 1 lần sự kiện trả lời (null = hết giờ, Telegram không trả lời). */
+function ask(send: string, data: unknown, reply: string, ms: number): Promise<Record<string, unknown> | null> {
+  return new Promise((resolve) => {
+    const off = on(reply, (d) => {
+      off();
+      clearTimeout(timer);
+      resolve(obj(d));
+    });
+    const timer = setTimeout(() => {
+      off();
+      resolve(null);
+    }, ms);
+    post(send, data);
+  });
+}
+const reasonOf = (r: string) => ({ reason: r.trim().slice(0, 128) });
+
+/**
+ * Kho khóa sinh trắc học của Telegram: mỗi bot 1 chuỗi (≤ 1024 ký tự) cất trong Keychain / Keystore
+ * của máy, chỉ trả về sau khi quét vân tay / Face ID thành công. Ngoài Telegram (hoặc bản cũ): không có.
+ */
+export const biometry = {
+  /** Thông tin sinh trắc học của máy (null = không hỗ trợ / Telegram không trả lời). */
+  async info(): Promise<BioInfo | null> {
+    if (!bioSupported()) return null;
+    if (bioInfo) return bioInfo;
+    const d = await ask('web_app_biometry_get_info', '', 'biometry_info_received', 4000);
+    return d ? (bioInfo = readBioInfo(d)) : null;
+  },
+
+  /** Xin quyền dùng vân tay / Face ID (Telegram hỏi người dùng 1 lần). true = được phép. */
+  async requestAccess(reason: string): Promise<boolean> {
+    if (!bioSupported()) return false;
+    const d = await ask('web_app_biometry_request_access', reasonOf(reason), 'biometry_info_received', 120_000);
+    if (d) bioInfo = readBioInfo(d);
+    return !!bioInfo?.accessGranted;
+  },
+
+  /** Quét vân tay / Face ID → chuỗi đã cất (null = hủy / thất bại). */
+  async authenticate(reason: string): Promise<string | null> {
+    if (!bioSupported()) return null;
+    const d = await ask('web_app_biometry_request_auth', reasonOf(reason), 'biometry_auth_requested', 120_000);
+    return d?.status === 'authorized' && typeof d.token === 'string' && d.token ? d.token : null;
+  },
+
+  /** Cất chuỗi mới vào kho ('' = xóa). true = Telegram báo đã cất / đã xóa. */
+  async setToken(token: string): Promise<boolean> {
+    if (!bioSupported() || token.length > 1024) return false;
+    const d = await ask('web_app_biometry_update_token', { token }, 'biometry_token_updated', 120_000);
+    const ok = d?.status === (token ? 'updated' : 'removed');
+    if (ok && bioInfo) bioInfo = { ...bioInfo, tokenSaved: !!token };
+    return ok;
+  },
+
+  /** Xóa khóa đã cất (tắt / quên máy / xóa két) — chỉ khi Telegram đang giữ một khóa. */
+  async clear(): Promise<void> {
+    if (bioInfo?.tokenSaved) await this.setToken('');
+  },
+
+  /** Mở cài đặt quyền của bot (người dùng từng bấm "Không cho phép"). */
+  openSettings(): void {
+    if (bioSupported()) post('web_app_biometry_open_settings');
+  },
+};
+
 export const tg = {
   /** Báo Telegram app đã sẵn sàng (tắt màn chờ), mở hết chiều cao, tắt vuốt xuống để đóng. */
   start(): void {

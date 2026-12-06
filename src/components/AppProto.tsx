@@ -34,6 +34,7 @@ import {
   FileText,
   Flame,
   Film,
+  FingerprintPattern,
   Folder,
   FolderInput,
   FolderPlus,
@@ -47,6 +48,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  ScanFace,
   Search,
   Send,
   Server,
@@ -63,7 +65,7 @@ import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
 import * as Sync from '../lib/sync';
-import { inTelegram, tg, tgPlatform } from '../lib/telegram';
+import { biometry, inTelegram, tg, tgPlatform, type BioType } from '../lib/telegram';
 import { canWrite, forgetSaveDir, loadSaveDir, storeSaveDir } from '../lib/saveDir';
 import { sealHandoff, type HandoffFile } from '../lib/handoff';
 import StoragePlan from './StoragePlan';
@@ -667,6 +669,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [unlockMode, setUnlockMode] = useState<'pw' | 'seed'>('pw');
   const [unlockPw, setUnlockPw] = useState('');
   const [unlockSeed, setUnlockSeed] = useState('');
+  // vân tay / Face ID (Telegram): loại cảm biến khi máy này mở két được bằng nó, null = không
+  const [bioUnlock, setBioUnlock] = useState<BioType | null>(null);
+  /** chỉ tự hiện hộp quét 1 lần mỗi lần mở app (không hiện lại sau khi khóa tay / tự khóa) */
+  const bioAutoTried = useRef(false);
+  // Cài đặt → vân tay / Face ID. null = máy / Telegram không hỗ trợ
+  const [bioDevice, setBioDevice] = useState<{ type: BioType; on: boolean } | null>(null);
+  const [bioPwOpen, setBioPwOpen] = useState(false);
+  const [bioPw, setBioPw] = useState('');
+  const [bioErr, setBioErr] = useState('');
+  const [bioBusy, setBioBusy] = useState(false);
 
   // đặt mật khẩu cho máy này (sau khi mở bằng seed trên máy chưa từng đặt mật khẩu)
   const [devicePw, setDevicePw] = useState('');
@@ -1661,6 +1673,77 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setBusy('');
   }
 
+  const bioName = (type: BioType) => (type === 'face' ? 'Face ID' : type === 'finger' ? t('vân tay', 'fingerprint') : t('vân tay / Face ID', 'biometrics'));
+
+  /** Lỗi mở két cần người dùng quyết (bản két cũ hơn) hoặc két hỏng — true = đã xử lý xong. */
+  function unlockBlocked(e: unknown): boolean {
+    if (e instanceof V.VaultRollbackError) {
+      // DEK vẫn trong RAM — chờ người dùng chọn mở bản này hay khóa lại
+      setRollback({ got: e.got, seen: e.seen });
+      return true;
+    }
+    if (e instanceof V.VaultTamperedError) {
+      V.lock();
+      setError(
+        t(
+          'Mật khẩu/seed đúng nhưng chỉ mục két không qua kiểm tra toàn vẹn — dữ liệu két đã bị sửa hoặc hỏng. Két chưa được mở.',
+          'Password/seed is correct but the vault index failed its integrity check — the vault data was altered or corrupted. The vault was not opened.'
+        )
+      );
+      return true;
+    }
+    return false;
+  }
+
+  /** Mở két bằng vân tay / Face ID: Telegram quét xong trả khóa đã cất trong máy. */
+  async function doBioUnlock() {
+    const rec = meta;
+    if (!rec || busy || rollback) return;
+    setError('');
+    const token = await biometry.authenticate(t('Mở két KetKin', 'Unlock your KetKin vault'));
+    if (!token) {
+      setError(t('Chưa quét được. Thử lại hoặc nhập mật khẩu.', 'The scan did not succeed. Try again or enter the password.'));
+      return;
+    }
+    setBusy(t('Đang mở két…', 'Unlocking…'));
+    try {
+      await V.unlockWithBiometric(rec, token);
+      await enterVault(false);
+    } catch (e) {
+      if (!unlockBlocked(e)) {
+        V.lock();
+        setError(
+          t(
+            `Không mở được bằng ${bioName(bioUnlock ?? 'unknown')} — hãy nhập mật khẩu. Nếu lần sau vẫn lỗi: Cài đặt → tắt rồi bật lại.`,
+            `Could not unlock with ${bioName(bioUnlock ?? 'unknown')} — enter the password. If it keeps failing: Settings → turn it off and on again.`
+          )
+        );
+      }
+    }
+    setBusy('');
+  }
+
+  // màn mở khóa: máy này mở được bằng vân tay / Face ID không (két đã bật + Telegram còn giữ khóa)
+  useEffect(() => {
+    if (screen !== 'unlock' || !meta) return;
+    let gone = false;
+    void (async () => {
+      const has = await V.hasBiometricUnlock(meta.vaultId).catch(() => false);
+      const info = has ? await biometry.info() : null;
+      const ready = !!info?.available && info.accessGranted && info.tokenSaved;
+      if (gone) return;
+      setBioUnlock(ready && info ? info.type : null);
+      if (ready && !bioAutoTried.current) {
+        bioAutoTried.current = true;
+        void doBioUnlock();
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy lại khi đổi màn / đổi két
+  }, [screen, meta?.vaultId]);
+
   async function doUnlock() {
     let rec = meta;
     if (!rec) {
@@ -1712,17 +1795,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       setUnlockSeed('');
       await enterVault(false);
     } catch (e) {
-      if (e instanceof V.VaultRollbackError) {
-        // DEK vẫn trong RAM — chờ người dùng chọn mở bản này hay khóa lại
-        setRollback({ got: e.got, seen: e.seen });
-      } else if (e instanceof V.VaultTamperedError) {
-        V.lock();
-        setError(
-          t(
-            'Mật khẩu/seed đúng nhưng chỉ mục két không qua kiểm tra toàn vẹn — dữ liệu két đã bị sửa hoặc hỏng. Két chưa được mở.',
-            'Password/seed is correct but the vault index failed its integrity check — the vault data was altered or corrupted. The vault was not opened.'
-          )
-        );
+      if (unlockBlocked(e)) {
+        /* đã báo */
       } else if (unlockMode === 'pw' && e instanceof V.DeviceNotTrustedError) {
         setError(
           t(
@@ -1790,8 +1864,24 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   }
 
   /** Mở trang Cài đặt: hỏi trước máy này đã có mật khẩu chưa (đổi hay đặt mới). */
+  function resetBio() {
+    setBioPwOpen(false);
+    setBioPw('');
+    setBioErr('');
+  }
+
   function openSettings() {
     resetChangePw();
+    resetBio();
+    setBioDevice(null);
+    const bioVault = meta?.vaultId;
+    if (bioVault)
+      void (async () => {
+        const info = await biometry.info();
+        if (!info?.available) return;
+        const has = await V.hasBiometricUnlock(bioVault).catch(() => false);
+        setBioDevice({ type: info.type, on: has && info.accessGranted && info.tokenSaved });
+      })();
     setForgetAsk(false);
     setDeviceHasPw(null);
     if (meta) void V.hasDeviceTrust(meta.vaultId).then((has) => {
@@ -1832,6 +1922,61 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     setCpBusy(false);
   }
 
+  /** Cài đặt → bật mở két bằng vân tay / Face ID (cần mật khẩu máy này để lấy lại khóa két). */
+  async function doBioOn() {
+    const rec = V.loadVault() ?? meta;
+    if (!rec || bioBusy || !bioDevice) return;
+    if (!bioPw) return setBioErr(t('Nhập mật khẩu máy này.', 'Enter this device’s password.'));
+    setBioBusy(true);
+    setBioErr('');
+    try {
+      const info = await biometry.info();
+      if (!info?.available) throw new Error(t('Máy này không dùng được vân tay / Face ID trong Telegram.', 'Biometrics are not available in Telegram on this device.'));
+      if (!info.accessGranted) {
+        if (info.accessRequested) {
+          biometry.openSettings();
+          throw new Error(
+            t(
+              `Trước đây bạn đã không cho KetKin dùng ${bioName(info.type)}. Bật lại quyền trong cài đặt vừa mở rồi thử lại.`,
+              `You previously did not allow KetKin to use ${bioName(info.type)}. Allow it in the settings that just opened, then try again.`
+            )
+          );
+        }
+        if (!(await biometry.requestAccess(t('Mở két KetKin nhanh, không cần gõ mật khẩu', 'Unlock KetKin quickly without typing the password'))))
+          throw new Error(t(`Chưa được phép dùng ${bioName(info.type)}.`, `Permission to use ${bioName(info.type)} was not granted.`));
+      }
+      await V.enableBiometricUnlock(rec, bioPw, (token) => biometry.setToken(token));
+      setBioDevice({ ...bioDevice, on: true });
+      resetBio();
+      setToast(t(`Đã bật mở két bằng ${bioName(bioDevice.type)} trên máy này.`, `${bioName(bioDevice.type)} unlock is on for this device.`));
+    } catch (e) {
+      setBioErr(
+        e instanceof V.WrongProofError
+          ? t('Mật khẩu không đúng.', 'Incorrect password.')
+          : e instanceof Error
+            ? e.message
+            : t('Không bật được. Thử lại.', 'Could not turn it on. Try again.')
+      );
+    }
+    setBioBusy(false);
+  }
+
+  async function doBioOff() {
+    const vaultId = (V.loadVault() ?? meta)?.vaultId;
+    if (!vaultId || bioBusy || !bioDevice) return;
+    setBioBusy(true);
+    try {
+      await V.disableBiometricUnlock(vaultId);
+      void biometry.clear();
+      setBioDevice({ ...bioDevice, on: false });
+      setBioUnlock(null);
+      setToast(t(`Đã tắt mở két bằng ${bioName(bioDevice.type)}.`, `${bioName(bioDevice.type)} unlock is off.`));
+    } catch {
+      setBioErr(t('Không tắt được. Thử lại.', 'Could not turn it off. Try again.'));
+    }
+    setBioBusy(false);
+  }
+
   /** Cài đặt → Quên máy này: khóa két, bỏ mật khẩu của máy; lần sau phải mở bằng 12 từ. */
   async function doForgetDevice() {
     const vaultId = (V.loadVault() ?? meta)?.vaultId;
@@ -1840,6 +1985,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     await doLock();
     try {
       await V.forgetThisDevice(vaultId);
+      void biometry.clear();
+      setBioUnlock(null);
       setDeviceHasPw(false);
       setUnlockMode('seed');
       setToast(t('Đã quên máy này. Lần sau mở két ở đây phải gõ 12 từ.', 'This device was forgotten. Unlocking here now needs the 12 words.'));
@@ -1863,6 +2010,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       return;
     try {
       await V.forgetThisDevice(vaultId);
+      void biometry.clear();
+      setBioUnlock(null);
       setDeviceHasPw(false);
       setUnlockMode('seed');
       setUnlockPw('');
@@ -1885,6 +2034,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     }
     Sync.stopSync();
     V.lock();
+    // vừa khóa (tay hoặc tự khóa): không tự bật hộp quét vân tay / Face ID — người dùng tự bấm
+    bioAutoTried.current = true;
     setRollback(null);
     resetChangePw();
     setPwReset(false);
@@ -3892,6 +4043,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       {t('Mở két', 'Unlock vault')}
                     </h2>
 
+                    {bioUnlock && (
+                      <>
+                        <button className={`${btnPrimary} mb-2`} disabled={!!busy || !!rollback} onClick={() => void doBioUnlock()}>
+                          {bioUnlock === 'face' ? <ScanFace size={17} /> : <FingerprintPattern size={17} />}
+                          {t(`Mở bằng ${bioName(bioUnlock)}`, `Unlock with ${bioName(bioUnlock)}`)}
+                        </button>
+                        <p className="mb-4 text-center text-[0.7rem] text-text-dark">{t('hoặc', 'or')}</p>
+                      </>
+                    )}
+
                     <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-well-soft p-1">
                       <button
                         onClick={() => {
@@ -4028,6 +4189,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         guardLeave(() => {
                           if (confirm(t('Xóa két trên máy này? Không thể hoàn tác nếu không có seed.', 'Delete the vault on this device? Cannot be undone without the seed.'))) {
                             V.resetVault();
+                            void biometry.clear();
+                            setBioUnlock(null);
                             purgeThumbCache();
                             void D.clearAll();
                             persistedFiles.current.clear();
@@ -5461,6 +5624,71 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                         </div>
                       )}
                     </section>
+
+                    {bioDevice && (
+                      <section className="mb-5">
+                        <div className="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-text-light">
+                          {bioDevice.type === 'face' ? <ScanFace size={14} /> : <FingerprintPattern size={14} />}{' '}
+                          {t(`Mở két bằng ${bioName(bioDevice.type)}`, `Unlock with ${bioName(bioDevice.type)}`)}
+                        </div>
+                        <p className="mb-2 text-[0.68rem] leading-snug text-text-dark">
+                          {bioDevice.on
+                            ? t(
+                                `Đang bật trên máy này. Xuất, xóa và gửi tự hủy vẫn hỏi mật khẩu. Tắt đi thì mở két lại bằng mật khẩu như cũ.`,
+                                `On for this device. Export, delete and self-destruct send still ask for the password. Turn it off to go back to the password.`
+                              )
+                            : t(
+                                `Mở két trên máy này bằng ${bioName(bioDevice.type)} thay vì gõ mật khẩu. Khóa mở két được cất trong vùng bảo mật của điện thoại, chỉ lấy ra được khi quét đúng ${bioName(bioDevice.type)} của máy — không gửi đi đâu, máy khác không bị ảnh hưởng.`,
+                                `Unlock the vault on this device with ${bioName(bioDevice.type)} instead of typing the password. The unlock key is kept in the phone's secure storage and only released after a successful ${bioName(bioDevice.type)} scan — it is never sent anywhere and other devices are not affected.`
+                              )}
+                        </p>
+                        {bioDevice.on ? (
+                          <button className="vault-chip disabled:opacity-60" disabled={bioBusy} onClick={() => void doBioOff()}>
+                            <X size={12} /> {t('Tắt', 'Turn off')}
+                          </button>
+                        ) : deviceHasPw === false ? (
+                          <p className="text-[0.68rem] leading-snug text-text-dark">
+                            {t('Đặt mật khẩu cho máy này trước (mục ở trên).', 'Set a password for this device first (section above).')}
+                          </p>
+                        ) : !bioPwOpen ? (
+                          <button
+                            className="vault-chip"
+                            onClick={() => {
+                              setBioPwOpen(true);
+                              setBioErr('');
+                            }}
+                          >
+                            {bioDevice.type === 'face' ? <ScanFace size={12} /> : <FingerprintPattern size={12} />} {t('Bật', 'Turn on')}
+                          </button>
+                        ) : (
+                          <div className="rounded-xl border border-line bg-well-soft p-3">
+                            <Field label={t('Mật khẩu máy này (để xác nhận là bạn)', 'This device’s password (to confirm it’s you)')}>
+                              <input
+                                className={inputCls}
+                                type="password"
+                                value={bioPw}
+                                onChange={(e) => setBioPw(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && void doBioOn()}
+                                autoComplete="off"
+                                data-lpignore="true"
+                                data-1p-ignore
+                              />
+                            </Field>
+                            {bioErr && <p className="mb-2 text-[0.74rem] text-danger">{bioErr}</p>}
+                            <div className="grid grid-cols-2 gap-2">
+                              <button className={`${btnGhost} !py-2`} disabled={bioBusy} onClick={resetBio}>
+                                {t('Hủy', 'Cancel')}
+                              </button>
+                              <button className={`${btnPrimary} !py-2`} disabled={bioBusy} onClick={() => void doBioOn()}>
+                                {bioBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                {bioBusy ? t('Đang bật…', 'Turning on…') : t('Bật', 'Turn on')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {bioDevice.on && bioErr && <p className="mt-1.5 text-[0.74rem] text-danger">{bioErr}</p>}
+                      </section>
+                    )}
 
                     {deviceHasPw && (
                       <section className="mb-5">

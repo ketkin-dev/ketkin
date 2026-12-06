@@ -460,6 +460,12 @@ export interface DeviceTrust {
    * này, không đồng bộ. Thiếu = máy chưa mở két bằng 12 từ từ bản có đăng nhập khóa.
    */
   authWrap?: Cipher;
+  /**
+   * DEK bọc bằng một khóa ngẫu nhiên 32 byte; khóa đó nằm trong kho sinh trắc học của điện thoại
+   * (Telegram BiometricManager: Keychain / Keystore), chỉ lấy ra được sau khi quét vân tay / Face ID.
+   * Thiếu = máy này chưa bật mở két bằng vân tay / Face ID. Chỉ nằm ở máy này, không đồng bộ.
+   */
+  bioWrap?: Cipher;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -520,11 +526,13 @@ async function getDeviceTrust(vaultId: string): Promise<DeviceTrust | undefined>
   return out;
 }
 
-async function putDeviceTrust(vaultId: string, trust: DeviceTrust): Promise<void> {
+async function putDeviceTrust(vaultId: string, trust: DeviceTrust, keep = true): Promise<void> {
   // bọc lại mật khẩu (đổi KDF, dời từ két cũ…) không được làm rơi lớp bọc khóa đăng nhập
-  if (!trust.authWrap) {
+  // hay lớp bọc vân tay / Face ID (cả 2 bọc DEK / khóa đăng nhập — đổi mật khẩu không đổi DEK)
+  if (keep && (!trust.authWrap || !trust.bioWrap)) {
     const prev = await getDeviceTrust(vaultId);
-    if (prev?.authWrap) trust = { ...trust, authWrap: prev.authWrap };
+    if (prev?.authWrap && !trust.authWrap) trust = { ...trust, authWrap: prev.authWrap };
+    if (prev?.bioWrap && !trust.bioWrap) trust = { ...trust, bioWrap: prev.bioWrap };
   }
   const db = await openDb();
   const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -1436,6 +1444,90 @@ export async function unlockWithPassword(meta: VaultRecord, password: string): P
   }
 
   throw new DeviceNotTrustedError();
+}
+
+/* ------------- mở két bằng vân tay / Face ID (Telegram BiometricManager) ------------- */
+
+const bioAad = (vaultId: string) => aadOf('bio', vaultId);
+
+/** Máy này đã bật mở két bằng vân tay / Face ID chưa (phía két; còn cần khóa trong kho của Telegram). */
+export async function hasBiometricUnlock(vaultId: string): Promise<boolean> {
+  return !!(await getDeviceTrust(vaultId))?.bioWrap;
+}
+
+/**
+ * Bật mở két bằng vân tay / Face ID cho MÁY NÀY. Cần mật khẩu của máy này (vừa là bằng chứng, vừa
+ * để lấy lại DEK thô — két đang mở chỉ giữ DEK dạng không xuất ra được). Tạo khóa ngẫu nhiên, bọc DEK
+ * bằng nó, đưa khóa cho `saveToken` cất vào kho sinh trắc học của máy; cất không được thì không bật.
+ */
+export async function enableBiometricUnlock(
+  meta: VaultRecord,
+  password: string,
+  saveToken: (token: string) => Promise<boolean>
+): Promise<void> {
+  if (!dekKey) throw new Error(tr('Két đang khóa — mở két trước.', 'The vault is locked — unlock it first.'));
+  const trust = await getDeviceTrust(meta.vaultId);
+  if (!trust) throw new DeviceNotTrustedError();
+  let dekRaw: Uint8Array;
+  try {
+    ({ dekRaw } = await unwrapByPassword(password, fromB64(trust.salt), trust.wrapPw, !trust.pwKdf));
+  } catch {
+    throw new WrongProofError('password');
+  }
+  const k = randomBytes(32);
+  try {
+    // khóa vừa mở ra phải đúng là khóa của két đang mở
+    try {
+      await gcmDecrypt(dekKey, await gcmEncrypt(await importDekKey(dekRaw), randomBytes(16)));
+    } catch {
+      throw new WrongProofError('password');
+    }
+    const bioWrap = await seal(await importDekKey(k), dekRaw, bioAad(meta.vaultId));
+    if (!(await saveToken(toB64(k))))
+      throw new Error(tr('Điện thoại chưa cất được khóa vân tay / Face ID. Thử lại.', 'The phone could not store the biometric key. Try again.'));
+    const now = await getDeviceTrust(meta.vaultId);
+    if (!now) throw new DeviceNotTrustedError();
+    await putDeviceTrust(meta.vaultId, { ...now, bioWrap });
+  } finally {
+    dekRaw.fill(0);
+    k.fill(0);
+  }
+}
+
+/** Tắt mở két bằng vân tay / Face ID trên máy này (khóa trong kho của Telegram: UI tự xóa). */
+export async function disableBiometricUnlock(vaultId: string): Promise<void> {
+  const trust = await getDeviceTrust(vaultId);
+  if (!trust?.bioWrap) return;
+  const rest = { ...trust };
+  delete rest.bioWrap;
+  await putDeviceTrust(vaultId, rest, false);
+}
+
+/** Mở két bằng khóa Telegram trả về sau khi quét vân tay / Face ID thành công. */
+export async function unlockWithBiometric(meta: VaultRecord, token: string): Promise<void> {
+  const trust = await getDeviceTrust(meta.vaultId);
+  if (!trust?.bioWrap) throw new DeviceNotTrustedError();
+  const k = fromB64(token);
+  let dekRaw: Uint8Array;
+  try {
+    dekRaw = await open(await importDekKey(k), trust.bioWrap, bioAad(meta.vaultId));
+  } finally {
+    k.fill(0);
+  }
+  try {
+    dekKey = await importDekKey(dekRaw);
+  } finally {
+    dekRaw.fill(0);
+  }
+  clearPendingDek();
+  setAuthSecret(null);
+  if (trust.authWrap) {
+    try {
+      setAuthSecret(await open(dekKey, trust.authWrap, authAad(meta.vaultId)));
+    } catch {
+      /* như mở bằng mật khẩu: két vẫn mở, đăng nhập server cần 12 từ */
+    }
+  }
 }
 
 /** Mở lớp bọc DEK bằng 12 từ (đúng thuật toán đã bọc: Argon2id + salt, hoặc bản cũ). */
