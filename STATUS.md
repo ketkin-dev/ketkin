@@ -1,5 +1,9 @@
 # Két Kín - trang thái ban chay
 
+## v56c (2026-12-06) — sửa đếm link ?startapp= + icon màn chờ
+- Lỗi: bấm t.me/KetKinAppBot?startapp=… mở được app nhưng không được đếm. Telegram gửi tham số ở query (?tgWebAppStartParam=…) và trong initData (start_param), không ở #. `tgStartParam` (lib/telegram.ts) giờ đọc query → # → start_param trong tgWebAppData. Đã thử cục bộ cả 2 kiểu → 204, nhớ đúng nguồn.
+- Main Mini App đã bật trong BotFather (https://ketkin.app/, Fullsize). Màn chờ: icon `public/brand/splash-icon.svg` (512×512, 1 path, chỉ lệnh M/L/C/Z — BotFather không đọc được bản có lệnh A/H/V), nền #f1ede2 / #070d0b, header #f7f4ec / #0a1210.
+
 ## v56b (2026-12-06) — ảnh xem trước khi chia sẻ link
 - `public/og.png` 1200×630 (logo két nền trong + "KetKin", "Két riêng mã hóa đầu-cuối ngay trong Telegram", câu tiếng Anh, nhãn ketkin.app / Mã nguồn mở; font Space Grotesk + Be Vietnam Pro). Vẽ bằng Chrome headless từ một trang HTML tạm, không có trong repo.
 - index.html thêm thẻ og:* (title, description 2 thứ tiếng, image 1200×630, locale vi_VN/en_US) + twitter:card summary_large_image.

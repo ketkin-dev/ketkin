@@ -38,8 +38,23 @@ const params = readHash();
 export const inTelegram: boolean = /(^|[#&])tgWebApp/.test(location.hash);
 /** Loại app Telegram đang mở Mini App: 'tdesktop', 'android', 'ios', 'weba'… ('' khi ngoài Telegram). */
 export const tgPlatform: string = inTelegram ? params.get('tgWebAppPlatform') || '' : '';
-/** Tham số startapp của link mở Mini App (t.me/KetKinAppBot?startapp=fb → 'fb'), '' nếu không có. */
-export const tgStartParam: string = inTelegram ? params.get('tgWebAppStartParam') || '' : '';
+/**
+ * Tham số startapp của link mở Mini App (t.me/KetKinAppBot?startapp=fb → 'fb'), '' nếu không có.
+ * Telegram gửi nó ở query (?tgWebAppStartParam=fb) và trong initData (start_param) — KHÔNG ở #.
+ */
+export const tgStartParam: string = (() => {
+  if (!inTelegram) return '';
+  try {
+    return (
+      new URLSearchParams(location.search).get('tgWebAppStartParam') ||
+      params.get('tgWebAppStartParam') ||
+      new URLSearchParams(params.get('tgWebAppData') || '').get('start_param') ||
+      ''
+    );
+  } catch {
+    return '';
+  }
+})();
 const version = params.get('tgWebAppVersion') || '6.0';
 const isIframe = (() => {
   try {

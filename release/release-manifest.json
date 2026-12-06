@@ -3,7 +3,7 @@
   "app": "ketkin",
   "version": "0.0.0",
   "commit": null,
-  "root": "84fc9565bcf0ece690658a01cc5224067da27c113b5f720713c32fcf91094e1e",
+  "root": "565f95f8fa94e76428dde516a951016ba678d53df947162f4b5570c3941b9aff",
   "builtWith": {
     "node": "26.14.0",
     "vite": "8.4.1"
@@ -130,14 +130,14 @@
       "bytes": 12176
     },
     {
-      "path": "assets/index-9T_wbMUZ.js",
-      "sha256": "9d76695a2b0abf82ada97b514afe12ecd8a1cf2130ad667c8961373bb0563581",
-      "bytes": 508449
-    },
-    {
       "path": "assets/index-CR6GJ0wP.css",
       "sha256": "73967257fb3479ef0f8b4179a24a7eef56bf47d24d1d779f510cbbc9838c4196",
       "bytes": 58307
+    },
+    {
+      "path": "assets/index-DrE90oEE.js",
+      "sha256": "badfcfc66915fdac0f6de29bb24d7812e4eb99c7c7ab744f90c8c18db43ec6b9",
+      "bytes": 508629
     },
     {
       "path": "assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2",
@@ -450,6 +450,11 @@
       "bytes": 125966
     },
     {
+      "path": "brand/splash-icon.svg",
+      "sha256": "6d8245510c37a602d4fc4f26ae7b13b07c137a7a307f423962968fc15ba6b47e",
+      "bytes": 1753
+    },
+    {
       "path": "favicon-180.png",
       "sha256": "5d0152b04272f82c1bd1cdb02f2131201f2dbbdc377e7b8491849c5c7f3dabd1",
       "bytes": 57383
@@ -471,7 +476,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "3c795716556f9b3dc8c7b9efb1b51524985b833eda8963d4df2633fa5d91eb79",
+      "sha256": "8876ed55c53217349c2a1c77cac9f9e85dfd74a2ab0ed2a49d74d9cbea2e0fdd",
       "bytes": 2457
     },
     {
