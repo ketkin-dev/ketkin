@@ -1,5 +1,9 @@
 # Két Kín - trang thái ban chay
 
+## v55c (2026-12-06) — trang /dl theo ngôn ngữ của két
+- Người dùng xác nhận nút quay lại trên /dl hoạt động trên điện thoại.
+- Chrome không chung localStorage với Telegram nên /dl luôn mở tiếng Việt. Giờ link là `/dl?lang=en|vi#<id>.<khóa>`; `handoffLang` (lib/handoff.ts) đọc lúc nạp trang, App.tsx dùng làm ngôn ngữ đầu, rồi Handoff.tsx xóa cả ?lang lẫn # khỏi thanh địa chỉ. Nút VI/EN trên /dl vẫn đổi được. Đã thử cục bộ: lang=en → tiếng Anh, lang=vi → tiếng Việt, địa chỉ còn lại /dl.
+
 ## v55b (2026-12-06) — trang /dl có nút quay lại Telegram
 - Đã thử thật trên Android: "Mở Chrome để tải" → /dl giải mã + tải đủ 4 ảnh của thư mục 122. Server VPS đã cập nhật (8b63717).
 - /dl thêm nút "Quay lại KetKin trong Telegram" (t.me/KetKinAppBot — Mini App vẫn mở sẵn vì web_app_open_link không đóng nó). Ẩn nút "Mở két" trên đầu trang /dl.

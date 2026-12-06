@@ -16,7 +16,7 @@ export const onHandoffPage = location.pathname === '/dl';
 // đọc link MỘT lần lúc nạp trang, rồi xóa khóa khỏi thanh địa chỉ / lịch sử trình duyệt.
 // CHỈ ở /dl: trang chính trong Telegram còn cần #tgWebAppData (lib/sync.ts).
 const link = onHandoffPage ? parseHandoffHash(location.hash) : null;
-if (onHandoffPage && location.hash) history.replaceState(null, '', location.pathname);
+if (onHandoffPage && (location.hash || location.search)) history.replaceState(null, '', location.pathname);
 
 function saveOne(f: HandoffFile) {
   const url = URL.createObjectURL(f.blob);

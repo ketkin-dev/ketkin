@@ -75,3 +75,13 @@ export function parseHandoffHash(hash: string): { id: string; key: string } | nu
   const m = /^#?([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(hash);
   return m ? { id: m[1], key: m[2] } : null;
 }
+
+/**
+ * Ngôn ngữ két đang dùng, gửi theo link /dl?lang=en|vi (Chrome không chung bộ nhớ với Telegram).
+ * Đọc lúc nạp module, TRƯỚC khi components/Handoff.tsx xóa link khỏi thanh địa chỉ.
+ */
+export const handoffLang: 'vi' | 'en' | null = (() => {
+  if (location.pathname !== '/dl') return null;
+  const l = new URLSearchParams(location.search).get('lang');
+  return l === 'en' || l === 'vi' ? l : null;
+})();

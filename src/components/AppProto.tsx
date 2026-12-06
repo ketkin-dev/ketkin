@@ -2588,7 +2588,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       );
       setBusy(t('Đang gửi bản mã hóa…', 'Sending the encrypted copy…'));
       const id = await Sync.uploadHandoff(body);
-      tg.openLink(`${location.origin}/dl#${id}.${key}`, isIos ? 'safari' : 'chrome');
+      tg.openLink(`${location.origin}/dl?lang=${lang}#${id}.${key}`, isIos ? 'safari' : 'chrome');
       setPendingSaves([]);
       setToast(t('Đã mở trình duyệt — tải file ở đó (link dùng được 10 phút).', 'Opened the browser — download there (link works for 10 minutes).'));
     } catch (e) {

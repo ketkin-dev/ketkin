@@ -3,6 +3,7 @@ import { Sun, Moon, ArrowRight, Info } from 'lucide-react';
 import AppProto from './components/AppProto';
 import Landing from './components/Landing';
 import Handoff, { onHandoffPage } from './components/Handoff';
+import { handoffLang } from './lib/handoff';
 import { setLibLang } from './lib/i18n';
 import { inTelegram as openedInTelegram, tg } from './lib/telegram';
 import { readTheme, type Theme } from './lib/theme';
@@ -38,6 +39,7 @@ function firstView(): View {
 }
 
 function readLang(): Lang {
+  if (handoffLang) return handoffLang; // trang /dl mở từ két: theo ngôn ngữ két đang dùng
   try {
     return localStorage.getItem('ketkin.lang') === 'en' ? 'en' : 'vi';
   } catch {
