@@ -7,6 +7,7 @@ import blobRoutes from './routes/blobs.js';
 import { accountRouter, billingRouter } from './routes/billing.js';
 import telegramRoutes from './routes/telegram.js';
 import handoffRoutes, { sweepHandoff } from './routes/handoff.js';
+import statsRoutes from './routes/stats.js';
 import { sweepTrash } from './blobStore.js';
 import { sweepOrders } from './plans.js';
 
@@ -41,6 +42,8 @@ app.use('/api/account', accountRouter);
 app.use('/api/billing', billingRouter);
 // chuyển file (bản mã hóa, khóa dùng 1 lần) sang trình duyệt ngoài — Telegram điện thoại không tải được file
 app.use('/api/handoff', handoffRoutes);
+// đếm lượt mở theo link nguồn (quảng cáo) — chỉ con số, không biết là ai
+app.use('/api/stats', statsRoutes);
 // Telegram gọi thẳng (không qua trình duyệt, không cần CORS); tự kiểm bí mật webhook
 app.use('/api/telegram', telegramRoutes);
 

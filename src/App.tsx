@@ -5,7 +5,8 @@ import Landing from './components/Landing';
 import Handoff, { onHandoffPage } from './components/Handoff';
 import { handoffLang } from './lib/handoff';
 import { setLibLang } from './lib/i18n';
-import { inTelegram as openedInTelegram, tg } from './lib/telegram';
+import { inTelegram as openedInTelegram, tg, tgStartParam } from './lib/telegram';
+import { reportSource } from './lib/sync';
 import { readTheme, type Theme } from './lib/theme';
 
 type Lang = 'vi' | 'en';
@@ -72,6 +73,9 @@ export default function App() {
 
   useEffect(() => {
     tg.start();
+    // mở từ link quảng cáo: Telegram ?startapp=<nguồn>, web ?src=<nguồn> — chỉ đếm số (lib/sync.ts)
+    const src = tgStartParam || (onHandoffPage ? '' : new URLSearchParams(location.search).get('src') || '');
+    if (src) reportSource(src);
   }, []);
 
   useEffect(() => {

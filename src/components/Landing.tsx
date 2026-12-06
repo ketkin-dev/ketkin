@@ -134,6 +134,7 @@ export default function Landing({ lang, onOpenApp }: { lang: 'vi' | 'en'; onOpen
               <Li ok>{t('Két đã mã hóa và lớp bọc khóa két bằng 12 từ', 'The encrypted vault and the vault key wrapped by the 12 words')}</Li>
               <Li ok>{t('File đã mã hóa, kích thước đã làm tròn', 'Encrypted files, with sizes rounded up')}</Li>
               <Li ok>{t('Số lần ghi và thời điểm ghi (để đồng bộ)', 'How many times and when the vault was written (for syncing)')}</Li>
+              <Li ok>{t('Số lượt mở theo link giới thiệu (vd "fb: 120") — chỉ là con số, không biết ai mở', 'How many opens came from each referral link (e.g. "fb: 120") — just a number, not who opened it')}</Li>
             </ul>
           </div>
           <div className="panel p-4">

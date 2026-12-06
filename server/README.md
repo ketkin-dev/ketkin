@@ -278,6 +278,21 @@ bằng root; `--ignore-scripts` vì không thư viện nào của server cần c
 cd /opt/ketkin/app && git fetch origin && git reset --hard origin/main && cd server && npm ci --omit=dev --ignore-scripts && systemctl restart ketkin-api && sleep 2 && curl -s http://127.0.0.1:8787/healthz
 ```
 
+### Đếm lượt mở theo link nguồn (quảng cáo)
+
+Mỗi nơi quảng cáo dùng một link riêng: `https://t.me/KetKinAppBot?startapp=fb` (mở thẳng Mini App,
+cần đã đặt Main Mini App trong @BotFather) hoặc `https://ketkin.app/?src=fb` (trên web). Tên nguồn:
+chữ thường a-z, số, `_`, tối đa 24 ký tự.
+
+App gửi `POST /api/stats/open {"src":"fb"}` **một lần cho mỗi nguồn trên mỗi máy**. Server chỉ cộng
+1 vào `DATA_DIR/stats/opens.json` theo (nguồn, ngày) — không lưu tài khoản, ID Telegram, IP hay giờ.
+Tối đa 200 nguồn (quá thì gộp vào `khac`), giữ 400 ngày, ghi xuống đĩa mỗi phút. Không có API đọc
+số liệu; xem trên VPS bằng root:
+
+```bash
+cd /opt/ketkin/app/server && node scripts/stats.mjs      # 7 ngày; thêm số (vd 30) để xem 30 ngày
+```
+
 ## Những gì CHƯA làm (nói thật)
 
 - **Chưa deploy, chưa test với Telegram thật**: đã chạy `scripts/test-auth.mjs` (34 bước)

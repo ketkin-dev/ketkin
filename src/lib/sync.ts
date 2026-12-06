@@ -663,3 +663,34 @@ export async function fetchHandoff(id: string): Promise<ArrayBuffer> {
 export function dropHandoff(id: string): void {
   void request(`/api/handoff/${encodeURIComponent(id)}`, { method: 'DELETE', auth: false }).catch(() => {});
 }
+
+/**
+ * Báo server 1 lượt mở từ link nguồn (quảng cáo) — server chỉ cộng 1 vào con số của nguồn đó,
+ * không lưu là ai (server/src/routes/stats.js). Mỗi máy chỉ báo 1 lần cho mỗi nguồn. Lỗi thì thôi.
+ */
+const sourcesSent = new Set<string>();
+export function reportSource(src: string): void {
+  src = src.toLowerCase();
+  // React dev (StrictMode) chạy effect 2 lần: chặn gửi trùng trong cùng lần nạp trang
+  if (!SYNC_ORIGIN || !/^[a-z0-9_]{1,24}$/.test(src) || sourcesSent.has(src)) return;
+  sourcesSent.add(src);
+  const KEY = 'ketkin.src.v1';
+  let seen: string[] = [];
+  try {
+    seen = JSON.parse(localStorage.getItem(KEY) || '[]') as string[];
+    if (!Array.isArray(seen)) seen = [];
+  } catch {
+    /* hỏng thì coi như chưa báo */
+  }
+  if (seen.includes(src)) return;
+  request('/api/stats/open', { method: 'POST', json: { src }, auth: false })
+    .then((res) => {
+      if (!res.ok) return;
+      try {
+        localStorage.setItem(KEY, JSON.stringify([...seen, src].slice(-50)));
+      } catch {
+        /* máy chặn localStorage thì thôi */
+      }
+    })
+    .catch(() => {});
+}

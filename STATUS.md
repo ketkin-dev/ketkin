@@ -1,5 +1,12 @@
 # Két Kín - trang thái ban chay
 
+## v56 (2026-12-06) — đếm người dùng và lượt mở theo link quảng cáo (CẦN cập nhật server VPS)
+- Link nguồn: `t.me/KetKinAppBot?startapp=<nguồn>` (cần Main Mini App trong @BotFather) hoặc `ketkin.app/?src=<nguồn>`. App (`reportSource`, lib/sync.ts; `tgStartParam`, lib/telegram.ts) gửi `POST /api/stats/open` 1 lần mỗi nguồn mỗi máy (nhớ ở localStorage `ketkin.src.v1`).
+- Server `server/src/routes/stats.js`: chỉ cộng số theo (nguồn, ngày) vào DATA_DIR/stats/opens.json, ghi mỗi phút + lúc tắt; không lưu tài khoản / ID Telegram / IP; tối đa 200 nguồn (dư → "khac"), giữ 400 ngày, 10 lần/phút/IP. Không có API đọc.
+- `node scripts/stats.mjs [số ngày]` trên VPS: tổng số két, két mới, két có ghi trong N ngày (từ dữ liệu sẵn có: accounts/*.json createdAt, giờ sửa vaults/*.json) + bảng lượt mở theo nguồn.
+- Trang giới thiệu (mục "Server giữ") + README + server/README ghi rõ việc đếm này.
+- Đã thử cục bộ: 204/400/429 đúng, file ghi đúng, script in đúng với tài khoản giả; app gửi đúng 1 lần (đã chặn StrictMode gửi đôi), lần mở sau không gửi.
+
 ## v55c (2026-12-06) — trang /dl theo ngôn ngữ của két
 - Người dùng xác nhận nút quay lại trên /dl hoạt động trên điện thoại.
 - Chrome không chung localStorage với Telegram nên /dl luôn mở tiếng Việt. Giờ link là `/dl?lang=en|vi#<id>.<khóa>`; `handoffLang` (lib/handoff.ts) đọc lúc nạp trang, App.tsx dùng làm ngôn ngữ đầu, rồi Handoff.tsx xóa cả ?lang lẫn # khỏi thanh địa chỉ. Nút VI/EN trên /dl vẫn đổi được. Đã thử cục bộ: lang=en → tiếng Anh, lang=vi → tiếng Việt, địa chỉ còn lại /dl.

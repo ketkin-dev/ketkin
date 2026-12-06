@@ -127,6 +127,10 @@ trên máy bạn.
 - Đăng nhập server: tài khoản là khóa công khai Ed25519 sinh từ 12 từ (`src/lib/identity.ts`),
   đăng nhập bằng cách ký thử thách. Server không lưu ID Telegram; Telegram chỉ dùng để chống
   tạo tài khoản rác. Khóa đăng nhập tách khỏi khóa mở két. Chi tiết: `server/README.md`.
+- **Đếm link nguồn:** mở bằng `t.me/KetKinAppBot?startapp=<nguồn>` hoặc `ketkin.app/?src=<nguồn>` thì
+  app báo server một lần (mỗi máy, mỗi nguồn); server chỉ cộng con số theo (nguồn, ngày), không lưu
+  tài khoản, ID Telegram hay IP (`server/src/routes/stats.js`). Không có API đọc số liệu — chủ server
+  xem bằng `node scripts/stats.mjs` trên VPS.
 - **Gói trả phí** (Telegram Stars, mặc định tắt): két đã trả tiền thì server lưu ID Telegram người
   trả cạnh mã tài khoản để hoàn tiền được — nội dung két vẫn không ai đọc được. Hết hạn chỉ tạm
   khóa phần vượt hạn mức, không xóa. Điều khoản + hoàn tiền: `docs/DIEU-KHOAN.md`; kỹ thuật:
