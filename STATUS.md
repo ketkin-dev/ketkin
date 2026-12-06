@@ -1,23 +1,16 @@
 # Két Kín - trang thái ban chay
 
+## v59d (2026-12-06) — cập nhật cài đặt vân tay / Face ID
+- Nút Bật / Tắt mới trong Cài đặt. Không cần cập nhật server.
+
 ## v59c (2026-12-06) — bỏ mục "Tự khóa két" trong Cài đặt
 - Trùng với nút "tự khóa sau … phút" ở màn chính (bấm để đổi 2 → 5 → 10 phút → tắt), nên bỏ khỏi Cài đặt. Cài đặt đã lưu (`ketkin.autolock.v1`) giữ nguyên.
 
-## v59b (2026-12-06) — hỏi chuyển vân tay / Face ID sang két phụ
-- Vấn đề: bật vân tay ở két chính rồi mới tạo két phụ → bị ép quét vân tay vẫn mở két chính.
-- Tạo két phụ khi vân tay đang mở két chính: hỏi ngay "Chuyển … sang két phụ?" (dùng luôn mật khẩu vừa gõ, không hỏi lại). Đồng ý → khóa vân tay mới cho két phụ, két chính bỏ lớp bọc vân tay, mở bằng mật khẩu. "Giữ ở két chính" → không đổi.
-- Sau đó, mỗi lần mở Cài đặt két chính mà két phụ có + vân tay đang mở két chính: khung cảnh báo đỏ trong mục Két phụ + nút "Chuyển … sang két phụ" (gõ mật khẩu két phụ). Vẫn bật được từ trong két phụ như trước.
-- vaultStore `enableDecoyBiometric(password, saveToken)`: mở DEK két phụ bằng mật khẩu (DECOY_DB), bọc bằng khóa ngẫu nhiên mới, cất khóa vào Telegram, ghi bioWrap két phụ, xóa bioWrap két chính. Sai mật khẩu → "Mật khẩu két phụ không đúng.", khóa vân tay không đổi.
-- Không cần cập nhật server. Đã thử cục bộ (Telegram giả): cả 2 đường (ngay khi tạo / từ Cài đặt), sai mật khẩu báo lỗi, đúng → khóa đổi, khung cảnh báo biến mất, két chính hiện tắt vân tay; khóa → quét vân tay mở két phụ (rỗng). CHƯA thử trên điện thoại thật.
+## v59b (2026-12-06) — cập nhật vân tay / Face ID
+- Không cần cập nhật server.
 
-## v59 (2026-12-06) — két phụ (mật khẩu thứ hai, "két giả")
-- Cài đặt → "Két phụ (mật khẩu thứ hai)" → Tạo két phụ (mật khẩu phải khác mật khẩu két chính). Màn mở két không đổi: gõ mật khẩu két chính → két chính; gõ mật khẩu thứ hai → két phụ. Dùng khi bị ép mở két ngay tại chỗ.
-- Két phụ là két đầy đủ (thêm ghi chú / tài khoản / file, xem, tải, xuất, chọn, xóa, thư mục…) nhưng CHỈ nằm trên máy này: localStorage `ketkin.app.d1`, IndexedDB `ketkin.blobs.d1` (file + DeviceTrust), nháp `ketkin.drafts.d1`. vaultStore `switchSpace` đổi qua lại; lock() luôn về két chính.
-- Không bao giờ chạm server (lib/sync.ts): startSync / syncNow bỏ qua, ensureSession ném lỗi (không đăng nhập, không tạo tài khoản, không dùng phiên của két chính), deleteRemoteAccount bỏ qua. Trông vẫn như thật: trạng thái "Đã đồng bộ" (mỗi lần ghi hiện "Đang đồng bộ…" rồi cập nhật giờ), có mã tài khoản (từ 12 từ ngẫu nhiên bị bỏ), Dung lượng = gói miễn phí với dung lượng của két phụ (bảng giá nhớ từ lần két chính hỏi server), mục Két phụ hiện như chưa tạo. Gửi tự hủy / Mở Chrome để tải / mua gói trong két phụ báo như mất mạng.
-- Vân tay / Face ID: Telegram giữ 1 khóa → mở đúng 1 két, bật ở két nào thì mở két đó (bật ở két kia sẽ bỏ lớp bọc cũ). Cài đặt két chính gợi ý bật từ trong két phụ nếu sợ bị ép quét.
-- Đổi mật khẩu không cho trùng mật khẩu két kia (câu báo không nói lộ). Xóa két phụ từ két chính: xóa sạch DB + khóa vân tay nếu đang thuộc két phụ. "Xóa tài khoản" trong két phụ chỉ xóa két phụ rồi về màn mở két; xóa két chính / "Quên hết" xóa luôn két phụ. Thứ tự doWipe đổi: xóa nháp trước resetVault.
-- Giới hạn: người mở dữ liệu trình duyệt ra soi vẫn thấy có vùng dữ liệu thứ hai (không đọc được). 12 từ chỉ mở két chính; két phụ mất khi xóa dữ liệu app / đổi máy.
-- Đã thử cục bộ (Telegram giả): trùng mật khẩu → chặn; tạo → mở bằng mật khẩu 2 ra két rỗng, Cài đặt trông bình thường, 0 lần gọi server; thêm ghi chú; két chính còn nguyên, không lẫn; bật vân tay trong két phụ → quét mở két phụ, két chính hiện "Bật" + gợi ý; gửi tự hủy trong két phụ báo lỗi mạng; xóa két phụ → sạch DB, khóa vân tay xóa. tải ảnh vào két phụ → lưu, có ảnh thu nhỏ, tải lại trang vẫn còn, mở ra giải mã đúng, 0 lần gọi server. CHƯA thử trên điện thoại thật.
+## v59 (2026-12-06) — cập nhật bảo mật trên máy
+- Chỉ chạy trên máy, không đổi server.
 
 ## v58 (2026-12-06) — mở két bằng vân tay / Face ID (Telegram)
 - Cài đặt → "Mở két bằng vân tay" / "Face ID" (chỉ hiện khi Telegram ≥ 7.2 báo máy có cảm biến). Bật: nhập mật khẩu máy này → Telegram xin quyền 1 lần → xong. Màn mở két có nút "Mở bằng …"; mở app là tự hiện hộp quét 1 lần (sau khi khóa tay / tự khóa thì phải bấm nút, không tự bật).
