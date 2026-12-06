@@ -5,7 +5,8 @@
 - Gửi: nút "+" → "Tin nhắn tự hủy" (gõ tin) hoặc Chọn → tích mục → "Gửi tự hủy" (hỏi mật khẩu két như Xuất). Tài khoản / ghi chú thành chữ, file giải mã rồi gói kèm (tối đa 90 MB). Mã hóa bằng khóa dùng 1 lần (lib/handoff.ts, cùng cách /dl), link `https://ketkin.app/s?lang=…#<id>.<khóa>`; nút "Chép link", "Gửi qua Telegram" (`tg.shareUrl` → hộp chia sẻ của Telegram).
 - Nhận: trang /s (Handoff.tsx) xóa # khỏi thanh địa chỉ, CHỈ tải khi bấm "Mở (chỉ 1 lần)" (để Zalo / Facebook… xem trước link không làm mất lượt mở), hiện tin + nút chép, file + nút tải, nút "Dùng KetKin miễn phí" (?startapp=share để đếm).
 - Server handoff.js: `?ttl=` (600 / 3600 / 86400 / 604800), lúc hết hạn lưu ở mtime file; GET đổi tên file (giành quyền đọc, nguyên tử) rồi xóa khi gửi xong → mở lần 2 hoặc người thứ 2 nhận 404. /dl không đổi (10 phút).
-- Đã thử cục bộ: ttl sai → 400; 2 GET cùng lúc → 200 + 404, file bị xóa; /s không gọi API trước khi bấm Mở; tin nhắn và mục tài khoản giải mã đúng; mở lại → "đã được mở rồi hoặc đã hết hạn"; /dl vẫn chạy (đã chặn React StrictMode tải 2 lần). CHƯA thử trên điện thoại thật.
+- Đã thử cục bộ: ttl sai → 400; 2 GET cùng lúc → 200 + 404, file bị xóa; /s không gọi API trước khi bấm Mở; tin nhắn và mục tài khoản giải mã đúng; mở lại → "đã được mở rồi hoặc đã hết hạn"; /dl vẫn chạy (đã chặn React StrictMode tải 2 lần).
+- VPS đã cập nhật (7a43030). Người dùng đã thử trên điện thoại thật: tạo tin tự hủy, gửi qua Telegram, mở 1 lần đúng nội dung, mở lại báo hết hạn.
 
 ## v56d (2026-12-06) — stats.mjs / payments.mjs đọc đúng thư mục dữ liệu
 - Trên VPS, /etc/ketkin/server.env không có DATA_DIR (systemd đặt riêng cho dịch vụ) → 2 script rơi về ./data (/opt/ketkin/app/server/data) — đọc nhầm chỗ: báo "chưa có lượt mở" dù dịch vụ đã ghi /opt/ketkin/data/stats/opens.json, số két cũng có thể sai. Giờ mặc định /opt/ketkin/data (KETKIN_DATA_DIR / DATA_DIR để đổi), stats.mjs in "Thư mục dữ liệu: …" ở đầu.
