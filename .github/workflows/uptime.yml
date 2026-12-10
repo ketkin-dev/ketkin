@@ -1,0 +1,112 @@
+# Canh ketkin.app và api.ketkin.app còn sống. Chạy mỗi 10 phút (GitHub có thể trễ vài phút).
+# Hỏng 3 lần liền (cách nhau 1 phút) → mở issue "Dịch vụ KetKin không trả lời" (GitHub gửi email)
+# và nhắn Telegram (nếu có secret TG_ALERT_TOKEN / TG_ALERT_CHAT_ID). Chạy lại được → đóng issue, nhắn lại.
+#
+# Lưu ý: kho công khai không có commit nào trong 60 ngày thì GitHub tự tắt lịch chạy;
+# khi đó vào tab Actions bật lại.
+
+name: Canh dịch vụ
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_telegram:
+        description: 'Nhắn thử Telegram'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TG_TOKEN: ${{ secrets.TG_ALERT_TOKEN }}
+      TG_CHAT: ${{ secrets.TG_ALERT_CHAT_ID }}
+    steps:
+      - name: Nhắn thử Telegram
+        if: ${{ inputs.test_telegram }}
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then
+            echo "::error::Chưa đặt secret TG_ALERT_TOKEN / TG_ALERT_CHAT_ID"
+            exit 1
+          fi
+          code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' \
+            --data-urlencode "chat_id=$TG_CHAT" \
+            --data-urlencode "text=✅ Thử báo động KetKin: bot nhắn được cho bạn." \
+            "https://api.telegram.org/bot$TG_TOKEN/sendMessage" || true)
+          echo "Telegram trả HTTP $code"
+          # 401: token sai · 400: chat ID sai · 403: chưa bấm Start với bot
+          [ "$code" = "200" ]
+
+      - name: Kiểm tra
+        id: probe
+        run: |
+          probe() {
+            api=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://api.ketkin.app/healthz || true)
+            web=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://ketkin.app/ || true)
+            echo "api.ketkin.app/healthz: $api, ketkin.app: $web"
+            [ "$api" = "200" ] && [ "$web" = "200" ]
+          }
+          ok=0
+          for i in 1 2 3; do
+            if out=$(probe); then ok=1; echo "$out"; break; fi
+            echo "lần $i: $out"
+            if [ "$i" -lt 3 ]; then sleep 60; fi
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "detail=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Mở / đóng issue, nhắn Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OK: ${{ steps.probe.outputs.ok }}
+          DETAIL: ${{ steps.probe.outputs.detail }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # nhắn hỏng không làm hỏng bước này (issue vẫn mở như thường)
+          tg() {
+            if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then return 0; fi
+            code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' \
+              --data-urlencode "chat_id=$TG_CHAT" \
+              --data-urlencode "text=$1" \
+              --data-urlencode "disable_web_page_preview=true" \
+              "https://api.telegram.org/bot$TG_TOKEN/sendMessage" || true)
+            if [ "$code" != "200" ]; then echo "::warning::Nhắn Telegram không được (HTTP $code)"; fi
+            return 0
+          }
+          title='Dịch vụ KetKin không trả lời'
+          num=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ "$OK" = "1" ]; then
+            if [ -n "$num" ]; then
+              gh issue comment "$num" --body "Đã chạy lại lúc $now. $RUN_URL"
+              gh issue close "$num"
+              tg "$(printf '🟢 KetKin đã chạy lại (%s).\n%s' "$now" "$DETAIL")"
+            fi
+            exit 0
+          fi
+          body="Không trả lời 3 lần liền lúc $now: $DETAIL
+
+          Chi tiết: $RUN_URL
+
+          Xem trên VPS: systemctl status ketkin-api caddy; journalctl -u ketkin-api -n 50"
+          if [ -n "$num" ]; then
+            # issue đang mở = đã nhắn rồi → không nhắn lặp
+            gh issue comment "$num" --body "$body"
+          else
+            # nhắn trước: tạo issue có lỗi thì vẫn đã báo được
+            tg "$(printf '🔴 KetKin không trả lời (3 lần liền, %s)\n%s\n\nXem trên VPS: systemctl status ketkin-api caddy; journalctl -u ketkin-api -n 50\n%s' "$now" "$DETAIL" "$RUN_URL")"
+            gh issue create --title "$title" --body "$body"
+          fi
+          exit 1

@@ -1,0 +1,473 @@
+{
+  "format": "ketkin-release/1",
+  "app": "ketkin",
+  "version": "0.0.0",
+  "commit": null,
+  "root": "c6fd76095fe87645a2312e0e7da7e9a67af310488ab480be0830885272a27831",
+  "builtWith": {
+    "node": "26.14.0",
+    "vite": "8.4.1"
+  },
+  "files": [
+    {
+      "path": "404.css",
+      "sha256": "4ecebc3427428b30744a5a0b17f59395e87af24f58646904f7f7ba93114c9d58",
+      "bytes": 1073
+    },
+    {
+      "path": "404.html",
+      "sha256": "b928070c53f0e2486ca131d810bfcc97fe4e7c0a1b1255f77187c5a3a7de067f",
+      "bytes": 886
+    },
+    {
+      "path": "assets/AppProto-jw5xvS08.js",
+      "sha256": "f992d30c63dfd8959f1b29521af796645b74538342aa3de2b739f0a7af0d599d",
+      "bytes": 277980
+    },
+    {
+      "path": "assets/Handoff-Bdo_xN9N.js",
+      "sha256": "d7a3668030ce7cc27e75c9aa749dc5151b35ed22a331e4167194b443949c5697",
+      "bytes": 7680
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-400-normal-PpnXBOrz.woff2",
+      "sha256": "03d1b589cff172e1a670b3573e731d3380bc326f80cf83b0d3504e3188e2e074",
+      "bytes": 21168
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-400-normal-bXgqVju9.woff",
+      "sha256": "c0190200223755a3c52bb47b9cf6c3604f19288599cfbbe5026904d5d439f7d7",
+      "bytes": 16432
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-500-normal-B6LVzGNe.woff2",
+      "sha256": "b621f77d35f777023aa11ca524462d511b4b28a813adbc0e9d15a10fc61dfe4e",
+      "bytes": 21892
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-500-normal-BJkVuMHw.woff",
+      "sha256": "0a905f6bc6f1120d20ad3dde690989db3149a98227026f2de47dca6aef71edab",
+      "bytes": 16996
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-600-normal-5IO4e7bK.woff",
+      "sha256": "f900efb46ec81e9ff6017c6868f3f47cebde34ac87da16cc587da0e0b1f4c1d4",
+      "bytes": 17016
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-600-normal-BZDkUTrt.woff2",
+      "sha256": "9503dec2a7c532c8331e9600bcafea287a4fd208573b8668d85ab8d8de1863c7",
+      "bytes": 22032
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-ext-400-normal-CiZNW1ec.woff2",
+      "sha256": "f7a2811e471c2973a1179ce39da3ad6bb8082381aa8d1535ccfcbc3d6d78a052",
+      "bytes": 13056
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-ext-400-normal-DYBYyMQr.woff",
+      "sha256": "efff7513dcb30c597007e5d55f8fe5563d0023b276b120b711fad71e0845a9d5",
+      "bytes": 8900
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-ext-500-normal-CK0UkkKf.woff",
+      "sha256": "efa04a80e26991987639ada83ea6eeecdebedb8012f8999ae6805fff20f9456d",
+      "bytes": 9200
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-ext-500-normal-h0Fp6aX0.woff2",
+      "sha256": "947d592eb7676914507ff68fc11fcf2cfdecd6ebaf0fa2af6047f66a63ea7d0f",
+      "bytes": 13548
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-ext-600-normal-BNd8euf0.woff2",
+      "sha256": "20cc75daeaaaa0fa8af2b616b2de2b2900f0ce14ae8e9faa47d272cedd93827f",
+      "bytes": 13608
+    },
+    {
+      "path": "assets/be-vietnam-pro-latin-ext-600-normal-BeUwKxhG.woff",
+      "sha256": "4143c6d457aca1bc2d395a5954b9c62ada458fc2b9395c2a63cc69a13c55db53",
+      "bytes": 9224
+    },
+    {
+      "path": "assets/be-vietnam-pro-vietnamese-400-normal-BuGn0gnm.woff",
+      "sha256": "4d50c7991ca377aef28fb1fb24d4ce7ea64d69f6bd2661e7e74fb9d9fef11dc0",
+      "bytes": 6568
+    },
+    {
+      "path": "assets/be-vietnam-pro-vietnamese-400-normal-CRcqvyg1.woff2",
+      "sha256": "dc085e2fba3414e5c5bf1e6172f921a9f81c5859946a4ed3d63c1e470d96a9e2",
+      "bytes": 11532
+    },
+    {
+      "path": "assets/be-vietnam-pro-vietnamese-500-normal-CfdwVo8-.woff",
+      "sha256": "6b81283a46623b9a99bc7a1800f936549ead1f871d1dfcd803ddcd18c433a7d8",
+      "bytes": 6884
+    },
+    {
+      "path": "assets/be-vietnam-pro-vietnamese-500-normal-DREgrEoJ.woff2",
+      "sha256": "86341610cbe907eecf461c9159c168d5efb52bb1a33963813a08f520555d8e66",
+      "bytes": 12172
+    },
+    {
+      "path": "assets/be-vietnam-pro-vietnamese-600-normal-DkpCIyan.woff",
+      "sha256": "2d68010bd89add4c477e9c9c3ef29b78a68f76439309f4633c91a8674e9ba751",
+      "bytes": 6880
+    },
+    {
+      "path": "assets/be-vietnam-pro-vietnamese-600-normal-nyU-ZL2p.woff2",
+      "sha256": "97658c6f9a384f29a3005c3d96e2a0d1c810192cf68979071c290f5a377a9f99",
+      "bytes": 12176
+    },
+    {
+      "path": "assets/index-XgAQiESX.js",
+      "sha256": "fda2d70d74a9b277b4638937686393b048e63171e517aa4310ba54ba45ccc980",
+      "bytes": 244592
+    },
+    {
+      "path": "assets/index-_cSSXZBS.css",
+      "sha256": "1662051d4fcb27b2ee0f25120da7b974d95062be40627a91fcaea53a4b12a732",
+      "bytes": 57187
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-400-normal-6-qcROiO.woff",
+      "sha256": "658b9ee07b0249cf910a8d6f3d812d46c962bae81d7379a0355b1db35c61586f",
+      "bytes": 27496
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-400-normal-V6pRDFza.woff2",
+      "sha256": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb",
+      "bytes": 21168
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2",
+      "sha256": "cb182feeed4d798ff6961d3c79f7026279448fca0676438aaecb21f3fc39553a",
+      "bytes": 21832
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff",
+      "sha256": "a270dd0bf13d91053b8999b7c120ffadb59680cfd63fe1a6b388a13bf2809fe1",
+      "bytes": 28208
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-700-normal-BYuf6tUa.woff2",
+      "sha256": "d0d4e818808f2a0ba39b2b09d1989366f63494e295f003c7ef436697378507e8",
+      "bytes": 21908
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-700-normal-D3wTyLJW.woff",
+      "sha256": "5e7319f25a5ef89d2c01c323029ef0bedefad204108e601455ff6f8ae12ca3ff",
+      "bytes": 28208
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2",
+      "sha256": "505dfba8ecbe77e82765f36d317ed7ef4ac42719dc5f4ae68d1c483fd22d0d14",
+      "bytes": 7336
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff",
+      "sha256": "e7131bbf591e1ed9b74e44e162f6a39affa00ac21654cb683585d085733f6355",
+      "bytes": 10128
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2",
+      "sha256": "879df9319f1cbf633bee1dd489e376a9e1e8c458f4abddcfe381cb83b5e6b027",
+      "bytes": 7528
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff",
+      "sha256": "8006c29f8ec53d12d281774d669a02a70b599590d110ff1a4b4a40a6fd975676",
+      "bytes": 10336
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-700-normal-CZipNAKV.woff2",
+      "sha256": "45a606d88f72bc0afae4d1a6988e3dba3a5e77ee51aa3b550e37c31c728f4d2d",
+      "bytes": 7472
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-700-normal-CxPITLHs.woff",
+      "sha256": "bf9ae9dfc82904a59d601042056be8783288ef3d47a4fb5b0e628db57e6d271c",
+      "bytes": 10304
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-400-normal-ByoDsISC.woff2",
+      "sha256": "efc9e0df126ca6dd1c37a022bfe1d664d23b3fcaa32979d2028ecb4c074306c8",
+      "bytes": 3924
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-400-normal-CqNFfHCs.woff",
+      "sha256": "1dfe0f740fa86409034058e49474b01126ae9ea8c1ecda905917b90d57f03b00",
+      "bytes": 5372
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-500-normal-BvH7FW2L.woff2",
+      "sha256": "bb7b98e92899b511e8f3e99c924142f4421896b2cbc9406c3727c25427662cc9",
+      "bytes": 4040
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-500-normal-DNRqzVM1.woff",
+      "sha256": "6b14186bc983291a126aa8d6d9c3044415c968262279eecbb9bb194f1daf7800",
+      "bytes": 5476
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-700-normal-BDLVIk2r.woff",
+      "sha256": "5b505fd67cee30417279006a323f95f306ddf05cf9ccd6e3bba466aa99c40669",
+      "bytes": 5452
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-700-normal-k5PzE07T.woff2",
+      "sha256": "c95f3997692ba039a5d812313f82b832b3286d5f9de35a1695a2cc695548c44b",
+      "bytes": 3992
+    },
+    {
+      "path": "assets/jsQR-C51tcTLP.js",
+      "sha256": "5805e4fefef7f0becdabf25664202ca080f59f8655047366cba726ee7f2e4f70",
+      "bytes": 129945
+    },
+    {
+      "path": "assets/space-grotesk-latin-400-normal-BnQMeOim.woff",
+      "sha256": "d3fcfce61e3792f35b7c95c2f7f4f26c8d19c93998c03ad77d7bf0cd6d334e35",
+      "bytes": 17004
+    },
+    {
+      "path": "assets/space-grotesk-latin-400-normal-CJ-V5oYT.woff2",
+      "sha256": "65fd17fcbd2e2f522940b5f67ead3d23329e02891aa5495e74d11a499c0b0673",
+      "bytes": 13388
+    },
+    {
+      "path": "assets/space-grotesk-latin-500-normal-CNSSEhBt.woff",
+      "sha256": "aa3f2941f6db6ca253c9f55bb173e1a1ade690dcc50e501119814a4414027df3",
+      "bytes": 16988
+    },
+    {
+      "path": "assets/space-grotesk-latin-500-normal-lFbtlQH6.woff2",
+      "sha256": "1b1a8131d9edf975d9decee81e2f2bf504812f7a4f498e5500f28a613e22e64c",
+      "bytes": 13312
+    },
+    {
+      "path": "assets/space-grotesk-latin-600-normal-BflQw4A9.woff",
+      "sha256": "1c7ffb357cef0950935783c5a50e140e092f05c814da5b196e67a64e69cb2991",
+      "bytes": 16884
+    },
+    {
+      "path": "assets/space-grotesk-latin-600-normal-DjKNqYRj.woff2",
+      "sha256": "685bbbf69fa616df1ef81847c85fc76be097ddfb3468ff2257be54511ab3130f",
+      "bytes": 13284
+    },
+    {
+      "path": "assets/space-grotesk-latin-700-normal-CwsQ-cCU.woff",
+      "sha256": "145016049aa47932e2d116f70151edc5a53df894cb367514c52ea2d11289bee7",
+      "bytes": 16416
+    },
+    {
+      "path": "assets/space-grotesk-latin-700-normal-RjhwGPKo.woff2",
+      "sha256": "35f8aec56cfd5cbfdb03cc68733a54a0b05bb3617ffcd5fd332badc0b045ca55",
+      "bytes": 12840
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-400-normal-CfP_5XZW.woff2",
+      "sha256": "a6658ce608a36f9ece7a65842725deebeb5f01df2debeb696b79c8536bf2ddc8",
+      "bytes": 12256
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-400-normal-DRPE3kg4.woff",
+      "sha256": "41c5af675d526f6df3941159158f9eb6e75ac2903f0834e479205cbccccb6dfc",
+      "bytes": 16788
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-500-normal-3dgZTiw9.woff",
+      "sha256": "b1faf7147e8b2fd11385c78412b2ba9d120645e68336ec9982d2e0f645accd7a",
+      "bytes": 16788
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-500-normal-DUe3BAxM.woff2",
+      "sha256": "ed7e064eda944f88ce2f40101ec20e214004decdf5c0b9ad9219ae21be2dbf13",
+      "bytes": 12272
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-600-normal-DxxdqCpr.woff2",
+      "sha256": "0bdc872e2806e0eb2ecca08221ea0b49d36efd9b9239a5744b81afbc0376e9cf",
+      "bytes": 12288
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-600-normal-VcznFIpX.woff",
+      "sha256": "28cace551126b0ba507486a08717f42c69a3b709ac3a104c9cafca897af6fc45",
+      "bytes": 16728
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-700-normal-BQnZhY3m.woff2",
+      "sha256": "7ce350b706d79c955ebf91314295f39fa82999f980b7e9beee743c2f3580a15e",
+      "bytes": 11992
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-700-normal-HVCqSBdx.woff",
+      "sha256": "215b0cac2778da21525aab1d204b59b4261099b64afd010864f73ec9613ec5ba",
+      "bytes": 16460
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-400-normal-B7xT_GF5.woff2",
+      "sha256": "4e7fc2191af9ee0b3c0bf285beb6ec2a1fcfb02695f0eb7cb5f75c600df0e4b0",
+      "bytes": 4296
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-400-normal-BIWiOVfw.woff",
+      "sha256": "48f21f0daa88ba31d169375c535c9eae4d2d9d24201fa75799b2ca6244557e3b",
+      "bytes": 5728
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-500-normal-BTqKIpxg.woff",
+      "sha256": "ff7d1c4604ba397e816ac21f0bb3ff9fa871f6ef71e023bd75e9fe9bb6aaaba3",
+      "bytes": 5716
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-500-normal-BmEvtly_.woff2",
+      "sha256": "d5eb999d825de1ad0c6f81ccca6958906f3288d1368106a71fa16f4b36b57933",
+      "bytes": 4324
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-600-normal-D6zpsUhD.woff",
+      "sha256": "edfca93b659dcef0d0cf9382c49bd6857fd07c63c0cb75bab568e42d361da0a5",
+      "bytes": 5704
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-600-normal-DUi7WF5p.woff2",
+      "sha256": "21ea402c1d5a8f928f5d338b7c8b5f807efa12795cca0cbdc9938cad1474a6d8",
+      "bytes": 4312
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-700-normal-DMty7AZE.woff2",
+      "sha256": "96a6d0a746a024bfbcc0b09ed15278755070d73b686e6856458dd0ca8f5d772a",
+      "bytes": 4204
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-700-normal-Duxec5Rn.woff",
+      "sha256": "10bc4d15c6fded3cb97fc0f36ceb55c7273133e5f9de9b5504a9f4e1171ba812",
+      "bytes": 5588
+    },
+    {
+      "path": "assets/sync-9fRR1cau.js",
+      "sha256": "1f41245b3f7269dae1ce4adadbfafec4dec6b585e493e096d49a39d6c991f554",
+      "bytes": 123225
+    },
+    {
+      "path": "brand/logo-256.webp",
+      "sha256": "3497e34bc540cc61859ac441897a780d711e736cfd8972b037da028ac7082a2d",
+      "bytes": 20074
+    },
+    {
+      "path": "brand/logo-96.webp",
+      "sha256": "17d924611078147f1dce38a95ea034e68bf3ee31541e6da0f75797682c4754e9",
+      "bytes": 5992
+    },
+    {
+      "path": "brand/logo-transparent-512.png",
+      "sha256": "27298749917ee93747c72ee561031c065ff542125d61f532ce383f35a436276f",
+      "bytes": 308675
+    },
+    {
+      "path": "brand/logo-transparent-original.webp",
+      "sha256": "3728ee6a1fd5264564717a981bb71cb97d540ff1de1d697756e4301afb12c364",
+      "bytes": 125966
+    },
+    {
+      "path": "brand/splash-icon.svg",
+      "sha256": "6d8245510c37a602d4fc4f26ae7b13b07c137a7a307f423962968fc15ba6b47e",
+      "bytes": 1753
+    },
+    {
+      "path": "dl.html",
+      "sha256": "2514f9c2202be680bf1efd6edf8241b95d4fa5ea0528b90bb6fd04dd6559ffce",
+      "bytes": 6721
+    },
+    {
+      "path": "favicon-180.png",
+      "sha256": "5d0152b04272f82c1bd1cdb02f2131201f2dbbdc377e7b8491849c5c7f3dabd1",
+      "bytes": 57383
+    },
+    {
+      "path": "favicon-32.png",
+      "sha256": "5fda55f7acf41e87a4109d9e94ccb99e9f182290f4efd7ee987df24cecfae842",
+      "bytes": 2732
+    },
+    {
+      "path": "icon-192.png",
+      "sha256": "933a743a9acc16a177063d9458066d30f8ebbbda3f861f91ace3d23e7d66f539",
+      "bytes": 64032
+    },
+    {
+      "path": "icon-512.png",
+      "sha256": "a1696d4b6dffbc11272449ed7121675bfa9bf77873a3adb5a37bff139919cbe3",
+      "bytes": 255595
+    },
+    {
+      "path": "index.html",
+      "sha256": "4a5ee968fbb85fa72b7135268cfef90515e0667efaa354f56e07d8669453f55d",
+      "bytes": 50715
+    },
+    {
+      "path": "og.png",
+      "sha256": "68e9d7c3d0b26099a7ebd0d8af8d92d16ad8a400464e41c6184d223b171258a3",
+      "bytes": 332638
+    },
+    {
+      "path": "robots.txt",
+      "sha256": "1bb400154a0e7ff976239fa1a2b2dee8db19b47271c15977229fd0be2af27322",
+      "bytes": 230
+    },
+    {
+      "path": "s.html",
+      "sha256": "2514f9c2202be680bf1efd6edf8241b95d4fa5ea0528b90bb6fd04dd6559ffce",
+      "bytes": 6721
+    },
+    {
+      "path": "shots/password-en.webp",
+      "sha256": "ce2d51b4b0f95497ea198a883ec491070c275638f02a171515b04d20c595376a",
+      "bytes": 52880
+    },
+    {
+      "path": "shots/password.webp",
+      "sha256": "1ecce10f5f6571644360777fd47bfe69b3038de016b587905c2aca34792441e6",
+      "bytes": 54850
+    },
+    {
+      "path": "shots/server-en.webp",
+      "sha256": "717da68ca8f1cc89af362894738c5436558b2dd8899560c4c2ba1d829af23e89",
+      "bytes": 68132
+    },
+    {
+      "path": "shots/server.webp",
+      "sha256": "b4e44d25115cd8729b077fcd646315ef647acbb8588e6a3dbad1a244e975a6d6",
+      "bytes": 68400
+    },
+    {
+      "path": "shots/unlock-en.webp",
+      "sha256": "a285bec845611c8812d32ebe4ef7d13b6a49c676655c2169a146c0bf1b583287",
+      "bytes": 36970
+    },
+    {
+      "path": "shots/unlock.webp",
+      "sha256": "9eee01f8ba70e5f63dd2c38709aa2517930bd736205a38f5ec1c37c94d7dd303",
+      "bytes": 33508
+    },
+    {
+      "path": "shots/vault-en.webp",
+      "sha256": "6088b435a87d5b6380d3fb83a384b835e8ed7d9f1ec17dedfd0808279376d394",
+      "bytes": 49946
+    },
+    {
+      "path": "shots/vault.webp",
+      "sha256": "641fe3c75069d6739054c73060096c7f5d96a22df3d49cb9165b93e909ef664d",
+      "bytes": 51340
+    },
+    {
+      "path": "site.webmanifest",
+      "sha256": "c0cb99438c50f5887b18d55c663d797a095db2022ad2378f9a2d97895b7986d6",
+      "bytes": 300
+    },
+    {
+      "path": "sitemap.xml",
+      "sha256": "8f9fd0ec2e85bbcc335dd25335f86beb5b8af23f12d9b3ae804933296b465980",
+      "bytes": 162
+    }
+  ]
+}

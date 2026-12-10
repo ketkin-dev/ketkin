@@ -1,0 +1,126 @@
+# Canh ketkin.app: mã đang phát cho người dùng phải đúng từng byte với mã nguồn công khai.
+#
+#  1. build lại từ mã nguồn  → phải ra đúng danh sách mã băm trong release/ (bản build tái lập được)
+#  2. tải từng file từ https://ketkin.app → phải khớp đúng danh sách đó
+#
+# Sai ở bước nào thì job đỏ, GitHub gửi email, và một issue "ketkin.app lệch mã băm" được mở.
+# Chạy: mỗi giờ, sau mỗi lần đẩy lên main (chờ Cloudflare Pages triển khai xong), hoặc bấm tay.
+#
+# Giới hạn: ai chiếm được tài khoản GitHub thì sửa được cả file này. Lớp kiểm tra độc lập
+# vẫn là người dùng tự chạy scripts/verify-release.mjs với root đọc ở nơi công bố khác.
+
+name: Kiểm tra ketkin.app
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-live
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    name: Build lại từ mã nguồn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.12.0 # trùng NODE_VERSION của Cloudflare Pages
+      # build ghi đè release/ bằng mã băm vừa tính → phải cất bản đã công bố ra chỗ khác trước
+      - name: Cất danh sách mã băm đã công bố
+        run: cp release/release-manifest.json "$RUNNER_TEMP/published-manifest.json"
+      - name: Cài đúng theo package-lock.json
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: So bản build với danh sách đã công bố
+        run: node scripts/verify-release.mjs --manifest "$RUNNER_TEMP/published-manifest.json" --dir dist
+
+  live:
+    name: So ketkin.app với mã băm công bố
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.12.0
+      - name: Tải từng file từ https://ketkin.app và so
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # vừa đẩy lên main: Cloudflare cần vài phút mới phát bản mới, nên thử lại lâu hơn
+          # chạy theo giờ có thể trùng lúc Cloudflare đang triển khai bản vừa đẩy → thử 5 lần cho chắc
+          if [ "$EVENT" = "push" ]; then tries=15; else tries=5; fi
+          for i in $(seq 1 "$tries"); do
+            if node scripts/verify-release.mjs --manifest release/release-manifest.json --url https://ketkin.app > out.txt 2>&1; then
+              cat out.txt
+              exit 0
+            fi
+            echo "Lần $i/$tries chưa khớp, đợi 60 giây rồi thử lại"
+            sleep 60
+          done
+          cat out.txt
+          {
+            echo '### ketkin.app KHÔNG khớp mã băm công bố'
+            echo '```'
+            tail -n 40 out.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+  alert:
+    name: Báo động
+    needs: [rebuild, live]
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Mở (hoặc ghi thêm vào) issue báo lệch, nhắn Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TG_ALERT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_ALERT_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REBUILD: ${{ needs.rebuild.result }}
+          LIVE: ${{ needs.live.result }}
+        run: |
+          title='ketkin.app lệch mã băm'
+          body="Lần kiểm tra lúc $(date -u '+%Y-%m-%d %H:%M UTC') thất bại.
+
+          - Build lại từ mã nguồn: $REBUILD
+          - So ketkin.app: $LIVE
+
+          Chi tiết: $RUN_URL
+
+          Nếu không phải do vừa đẩy bản mới: kiểm tra ngay tài khoản Cloudflare và GitHub (đăng nhập lạ, deploy lạ)."
+          num=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "$body"
+          else
+            # chỉ nhắn lúc mở issue; xử lý xong đóng issue để lần lệch sau lại nhắn
+            if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+              text=$(printf '⚠️ ketkin.app LỆCH MÃ BĂM công bố (%s)\nBuild lại: %s · So ketkin.app: %s\n\nNếu không phải do vừa đẩy bản mới: kiểm tra ngay tài khoản Cloudflare và GitHub.\n%s' "$(date -u '+%Y-%m-%d %H:%M UTC')" "$REBUILD" "$LIVE" "$RUN_URL")
+              code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' \
+                --data-urlencode "chat_id=$TG_CHAT" --data-urlencode "text=$text" \
+                --data-urlencode "disable_web_page_preview=true" \
+                "https://api.telegram.org/bot$TG_TOKEN/sendMessage" || true)
+              if [ "$code" != "200" ]; then echo "::warning::Nhắn Telegram không được (HTTP $code)"; fi
+            fi
+            gh issue create --title "$title" --body "$body"
+          fi

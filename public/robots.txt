@@ -1,0 +1,8 @@
+# /dl và /s: trang nhận file / mở link tự hủy (khóa nằm sau dấu #) — không có gì để lập chỉ mục
+User-agent: *
+Allow: /
+Disallow: /dl
+Disallow: /s$
+Disallow: /s?
+
+Sitemap: https://ketkin.app/sitemap.xml
