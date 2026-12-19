@@ -110,6 +110,33 @@ type PendingItem =
   | { kind: 'note'; key: string; title: string; body: string }
   | { kind: 'cred'; key: string; title: string; user: string; pass: string; note: string; totp?: string };
 
+/** Dòng hiển thị hàng chờ: file của một thư mục vừa tải gộp lại thành 1 dòng thư mục (theo tên thư mục ngoài cùng). */
+type PendingRow =
+  | { kind: 'item'; p: PendingItem }
+  | { kind: 'dir'; name: string; keys: string[]; files: number; bytes: number };
+
+function pendingRows(list: PendingItem[]): PendingRow[] {
+  const rows: PendingRow[] = [];
+  const dirs = new Map<string, Extract<PendingRow, { kind: 'dir' }>>();
+  for (const p of list) {
+    if (p.kind !== 'file' || !p.dir) {
+      rows.push({ kind: 'item', p });
+      continue;
+    }
+    const top = p.dir.split('/')[0];
+    let row = dirs.get(top);
+    if (!row) {
+      row = { kind: 'dir', name: top, keys: [], files: 0, bytes: 0 };
+      dirs.set(top, row);
+      rows.push(row);
+    }
+    row.keys.push(p.key);
+    row.files += 1;
+    row.bytes += p.file.size;
+  }
+  return rows;
+}
+
 function pendingName(p: PendingItem): string {
   if (p.kind === 'file') return p.dir ? `${p.dir}/${p.file.name}` : p.file.name;
   if (p.kind === 'cred') return p.title || p.user || tr('Tài khoản', 'Account');
@@ -2492,13 +2519,51 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       .catch((err) =>
         err instanceof TooManyFiles
           ? tooManyFilesError()
-          : setError(t('Không đọc được thư mục vừa thả. Thử nút "Tải thư mục".', 'Could not read the dropped folder. Try the "Upload folder" button.'))
+          : setError(t('Không đọc được thư mục vừa thả. Thử nút "Tải cả thư mục".', 'Could not read the dropped folder. Try the "Upload a whole folder" button.'))
       );
   }
 
-  function removePending(key: string) {
-    setPending((prev) => prev.filter((p) => p.key !== key));
+  function removePending(key: string | string[]) {
+    const drop = new Set(Array.isArray(key) ? key : [key]);
+    setPending((prev) => prev.filter((p) => !drop.has(p.key)));
   }
+
+  // một dòng trong hàng chờ: file lẻ / ghi chú / tài khoản
+  const pendingItemRow = (p: PendingItem) => (
+    <div
+      key={p.key}
+      className="flex items-center gap-2 rounded-lg border border-line bg-well px-2 py-1.5"
+    >
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-chip text-text-dark">
+        {p.kind === 'file' ? (
+          <FileIcon size={12} />
+        ) : p.kind === 'cred' ? (
+          <KeyRound size={12} />
+        ) : (
+          <FileText size={12} />
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[0.78rem] text-text-light">
+          {p.kind === 'file' ? p.file.name : pendingName(p)}
+        </div>
+        <div className="mono truncate text-[0.66rem] text-text-dark">
+          {p.kind === 'file'
+            ? `${p.dir ? `${p.dir}/ · ` : ''}${V.formatBytes(p.file.size)} · ${kindLabel(p.file.name, p.file.type)}`
+            : p.kind === 'cred'
+              ? `${t('tài khoản', 'account')} · ${p.user || t('chưa có tên đăng nhập', 'no login yet')}${p.totp ? ` · ${t('có mã 2 lớp', '2FA')}` : ''}`
+              : `${t('ghi chú', 'note')} · ${p.body.length} ${t('ký tự', 'characters')}`}
+        </div>
+      </div>
+      <button
+        onClick={() => removePending(p.key)}
+        className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-dark/60 transition hover:bg-danger/10 hover:text-danger"
+        title={t('Bỏ khỏi hàng chờ', 'Remove from the queue')}
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
 
   /** Chọn file CSV mật khẩu (Chrome, Bitwarden…) → đọc trên máy → bảng xem trước. */
   async function onPickCsv(e: React.ChangeEvent<HTMLInputElement>) {
@@ -5616,44 +5681,46 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 </>
                               )}
                             </span>
-                            <span className="mono">{V.formatBytes(pendingBytes)}</span>
+                            <span className="flex shrink-0 items-center gap-2">
+                              <span className="mono">{V.formatBytes(pendingBytes)}</span>
+                              <button
+                                onClick={() => setPending([])}
+                                disabled={!!busy}
+                                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-danger/80 transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+                                title={t('Bỏ hết khỏi hàng chờ', 'Remove everything from the queue')}
+                              >
+                                <Trash2 size={11} /> {t('Xóa tất cả', 'Clear all')}
+                              </button>
+                            </span>
                           </div>
                           <div className="max-h-44 space-y-1 overflow-y-auto">
-                            {pending.map((p) => (
-                              <div
-                                key={p.key}
-                                className="flex items-center gap-2 rounded-lg border border-line bg-well px-2 py-1.5"
-                              >
-                                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-chip text-text-dark">
-                                  {p.kind === 'file' ? (
-                                    <FileIcon size={12} />
-                                  ) : p.kind === 'cred' ? (
-                                    <KeyRound size={12} />
-                                  ) : (
-                                    <FileText size={12} />
-                                  )}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-[0.78rem] text-text-light">
-                                    {p.kind === 'file' ? p.file.name : pendingName(p)}
-                                  </div>
-                                  <div className="mono truncate text-[0.66rem] text-text-dark">
-                                    {p.kind === 'file'
-                                      ? `${p.dir ? `${p.dir}/ · ` : ''}${V.formatBytes(p.file.size)} · ${kindLabel(p.file.name, p.file.type)}`
-                                      : p.kind === 'cred'
-                                        ? `${t('tài khoản', 'account')} · ${p.user || t('chưa có tên đăng nhập', 'no login yet')}${p.totp ? ` · ${t('có mã 2 lớp', '2FA')}` : ''}`
-                                        : `${t('ghi chú', 'note')} · ${p.body.length} ${t('ký tự', 'characters')}`}
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() => removePending(p.key)}
-                                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-dark/60 transition hover:bg-danger/10 hover:text-danger"
-                                  title={t('Bỏ khỏi hàng chờ', 'Remove from the queue')}
+                            {pendingRows(pending).map((row) =>
+                              row.kind === 'dir' ? (
+                                <div
+                                  key={`dir-${row.name}`}
+                                  className="flex items-center gap-2 rounded-lg border border-line bg-well px-2 py-1.5"
                                 >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            ))}
+                                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-chip text-primary-light">
+                                    <Folder size={12} />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-[0.78rem] text-text-light">{row.name}</div>
+                                    <div className="mono truncate text-[0.66rem] text-text-dark">
+                                      {t('thư mục', 'folder')} · {row.files} file · {V.formatBytes(row.bytes)}
+                                    </div>
+                                  </div>
+                                  <button
+                                    onClick={() => removePending(row.keys)}
+                                    className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-dark/60 transition hover:bg-danger/10 hover:text-danger"
+                                    title={t('Bỏ cả thư mục khỏi hàng chờ', 'Remove the whole folder from the queue')}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                              ) : (
+                                pendingItemRow(row.p)
+                              )
+                            )}
                           </div>
                         </>
                       ) : (
