@@ -35,6 +35,8 @@ export type DraftFileRef = {
   type: string;
   size: number;
   lastModified: number;
+  /** đường dẫn thư mục (tải cả thư mục) — lúc gửi tạo lại cây thư mục này */
+  dir?: string;
 };
 export type DraftFile = { kind: 'file'; file: DraftFileRef };
 export type DraftEntry = DraftNote | DraftCred | DraftFile;

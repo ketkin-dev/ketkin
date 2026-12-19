@@ -23,10 +23,10 @@
 # trong bản build mới được immutable; danh sách dưới đây do `npm run build` tự viết lại.
 
 # --- tự sinh khi build (vite.config.ts) — KHÔNG sửa tay phần dưới ---
-/assets/AppProto-jw5xvS08.js
+/assets/AppProto-C3J0jTyH.js
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/Handoff-Bdo_xN9N.js
+/assets/Handoff-CMVDrHrV.js
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/be-vietnam-pro-latin-400-normal-PpnXBOrz.woff2
@@ -83,7 +83,7 @@
 /assets/be-vietnam-pro-vietnamese-600-normal-nyU-ZL2p.woff2
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/index-XgAQiESX.js
+/assets/index-BvFAGGSi.js
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/index-_cSSXZBS.css
@@ -143,7 +143,7 @@
 /assets/jetbrains-mono-vietnamese-700-normal-k5PzE07T.woff2
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/jsQR-C51tcTLP.js
+/assets/jsQR-D94pnINP.js
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/space-grotesk-latin-400-normal-BnQMeOim.woff
@@ -218,5 +218,5 @@
 /assets/space-grotesk-vietnamese-700-normal-Duxec5Rn.woff
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/sync-9fRR1cau.js
+/assets/sync-DPdUcf83.js
   Cache-Control: public, max-age=31536000, immutable

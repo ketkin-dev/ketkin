@@ -39,6 +39,7 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  FolderUp,
   Image as ImageIcon,
   KeyRound,
   Loader2,
@@ -65,6 +66,7 @@ import * as V from '../lib/vaultStore';
 import { LICENSE_NAME, SOURCE_URL } from '../lib/project';
 import { tr } from '../lib/i18n';
 import * as D from '../lib/draftStore';
+import { MAX_FOLDER_FILES, TooManyFiles, canPickFolder, fromDrop, fromFolderInput, type PickedFile } from '../lib/folderPick';
 import * as Sync from '../lib/sync';
 import { biometry, inTelegram, tg, tgPlatform, type BioType } from '../lib/telegram';
 import { canWrite, forgetSaveDir, loadSaveDir, storeSaveDir } from '../lib/saveDir';
@@ -104,12 +106,12 @@ interface CredBody {
 
 /** Hàng chờ: file đã chọn + ghi chú đã thêm — chưa mã hóa, chưa lên server. */
 type PendingItem =
-  | { kind: 'file'; key: string; file: File }
+  | { kind: 'file'; key: string; file: File; dir?: string } // dir: đường dẫn thư mục khi tải cả thư mục
   | { kind: 'note'; key: string; title: string; body: string }
   | { kind: 'cred'; key: string; title: string; user: string; pass: string; note: string; totp?: string };
 
 function pendingName(p: PendingItem): string {
-  if (p.kind === 'file') return p.file.name;
+  if (p.kind === 'file') return p.dir ? `${p.dir}/${p.file.name}` : p.file.name;
   if (p.kind === 'cred') return p.title || p.user || tr('Tài khoản', 'Account');
   return p.title || tr('Ghi chú', 'Note');
 }
@@ -790,6 +792,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const [moveDest, setMoveDest] = useState<string>('root');
   const fileInput = useRef<HTMLInputElement | null>(null);
   const csvInput = useRef<HTMLInputElement | null>(null);
+  const folderInput = useRef<HTMLInputElement | null>(null);
   // nhập mật khẩu từ CSV: kết quả đọc file, chờ người dùng xem lại rồi đưa vào hàng chờ
   /** màn "Mã 2 lớp" kiểu Authenticator (mọi mục có khóa mã 2 lớp + nhập từ Google Authenticator) */
   const [authOpen, setAuthOpen] = useState(false);
@@ -1153,6 +1156,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             type: p.file.type,
             size: p.file.size,
             lastModified: p.file.lastModified,
+            ...(p.dir ? { dir: p.dir } : {}),
           },
         });
       } else if (p.kind === 'cred') {
@@ -1752,6 +1756,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
             type: e.file.type,
             lastModified: e.file.lastModified,
           }),
+          ...(e.file.dir ? { dir: e.file.dir } : {}),
         });
       } else if (e.kind === 'cred') {
         out.push({
@@ -2410,11 +2415,12 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     }
   }
 
-  function addFilesToPending(files: File[]) {
+  function addFilesToPending(list: (File | PickedFile)[]) {
+    const files: PickedFile[] = list.map((x) => (x instanceof File ? { file: x, dir: '' } : x));
     if (!files.length) return;
     setError('');
-    const tooBig = files.filter((f) => f.size > V.MAX_FILE_SIZE);
-    const ok = files.filter((f) => f.size <= V.MAX_FILE_SIZE);
+    const tooBig = files.filter((f) => f.file.size > V.MAX_FILE_SIZE);
+    const ok = files.filter((f) => f.file.size <= V.MAX_FILE_SIZE);
     if (tooBig.length) {
       setError(
         t(
@@ -2425,16 +2431,16 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     }
     if (ok.length) {
       setPending((prev) => {
-        const seen = new Set(
-          prev.filter((p) => p.kind === 'file').map((p) => `${(p as { file: File }).file.name}:${(p as { file: File }).file.size}:${(p as { file: File }).file.lastModified}`)
-        );
+        const sig = (p: { file: File; dir?: string }) => `${p.dir ?? ''}/${p.file.name}:${p.file.size}:${p.file.lastModified}`;
+        const seen = new Set(prev.flatMap((p) => (p.kind === 'file' ? [sig(p)] : [])));
         const add: PendingItem[] = ok
-          .map((f) => ({
+          .map(({ file: f, dir }) => ({
             kind: 'file' as const,
             key: `f-${f.name}-${f.size}-${f.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
             file: f,
+            ...(dir ? { dir } : {}),
           }))
-          .filter((p) => !seen.has(`${p.file.name}:${p.file.size}:${p.file.lastModified}`));
+          .filter((p) => !seen.has(sig(p)));
         return [...prev, ...add];
       });
     }
@@ -2444,6 +2450,23 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     addFilesToPending(files);
+  }
+
+  function tooManyFilesError(n?: number) {
+    setError(
+      t(
+        `Thư mục có ${n ? `${n} file` : 'quá nhiều file'} — mỗi lần thêm tối đa ${MAX_FOLDER_FILES} file. Chia nhỏ thư mục rồi thêm từng phần.`,
+        `The folder has ${n ? `${n} files` : 'too many files'} — at most ${MAX_FOLDER_FILES} files per upload. Split it up and add it in parts.`
+      )
+    );
+  }
+
+  // tải cả thư mục: giữ đường dẫn từng file để lúc gửi tạo lại đúng cây thư mục trong két
+  function onPickFolder(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = fromFolderInput(e.target.files ?? []);
+    e.target.value = '';
+    if (picked.length > MAX_FOLDER_FILES) return tooManyFilesError(picked.length);
+    addFilesToPending(picked);
   }
 
   // kéo-thả file trực tiếp vào vùng két — cùng hàng chờ với nút "Tải file lên"
@@ -2462,7 +2485,15 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
     if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
     setIsDragOver(false);
-    addFilesToPending(Array.from(e.dataTransfer.files ?? []));
+    const plain = Array.from(e.dataTransfer.files ?? []);
+    // có thư mục trong đồ thả → đi hết cây thư mục (phải đọc ngay trong sự kiện, trước await)
+    fromDrop(e.dataTransfer)
+      .then((picked) => addFilesToPending(picked ?? plain))
+      .catch((err) =>
+        err instanceof TooManyFiles
+          ? tooManyFilesError()
+          : setError(t('Không đọc được thư mục vừa thả. Thử nút "Tải thư mục".', 'Could not read the dropped folder. Try the "Upload folder" button.'))
+      );
   }
 
   function removePending(key: string) {
@@ -2628,6 +2659,37 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         for (const { p } of cur) failed.push(pendingName(p));
       }
     };
+    // tải cả thư mục: theo đường dẫn của file, dùng lại thư mục trùng tên đã có hoặc tạo mới,
+    // tính từ thư mục đang mở — gửi lại phần lỗi sau đó không sinh thư mục trùng
+    const dirIds = new Map<string, string | null>();
+    let known: { id: string; parentId: string | null; name: string }[] | null = null;
+    const folderFor = async (dir: string | undefined): Promise<string | null> => {
+      if (!dir) return currentFolder;
+      const meta = V.loadVault();
+      const list = known ?? (known = meta ? await V.readFolderNames(meta) : []);
+      let parent = currentFolder;
+      let path = '';
+      for (const seg of dir.split('/')) {
+        path = path ? `${path}/${seg}` : seg;
+        const cached = dirIds.get(path);
+        if (cached !== undefined) {
+          parent = cached;
+          continue;
+        }
+        const name = V.cleanName(seg);
+        let f = list.find((x) => x.parentId === parent && x.name === name);
+        if (!f) {
+          setBusy(t(`Đang tạo thư mục "${path}" …`, `Creating folder "${path}" …`));
+          const rec = await V.createFolder(name, parent);
+          last = rec;
+          f = { id: rec.folders[rec.folders.length - 1].id, parentId: parent, name };
+          list.push(f);
+        }
+        dirIds.set(path, f.id);
+        parent = f.id;
+      }
+      return parent;
+    };
     for (let idx = 0; idx < queue.length; idx++) {
       const p = queue[idx];
       const name = pendingName(p);
@@ -2639,7 +2701,8 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
       try {
         if (p.kind === 'file') {
           setBusy(t(`Đang mã hóa ${idx + 1}/${queue.length}: "${name}" … 0%`, `Encrypting ${idx + 1}/${queue.length}: "${name}" … 0%`));
-          last = await V.addFile(p.file, currentFolder, p.file.type, (d, t2) => {
+          const parentId = await folderFor(p.dir);
+          last = await V.addFile(p.file, parentId, p.file.type, (d, t2) => {
             const pct = Math.round((d / t2) * 100);
             setUploadPct(pct);
             setBusy(
@@ -2982,6 +3045,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   // hoặc chuyển bản mã hóa sang Chrome / Safari để tải (lib/handoff.ts)
   const mobileTg = inTelegram && /^(android|android_x|ios)$/.test(tgPlatform);
   const isIos = tgPlatform === 'ios';
+  const folderPickOk = canPickFolder(mobileTg);
   const canShareFiles = (() => {
     try {
       return mobileTg && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] });
@@ -4778,7 +4842,7 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                     {isDragOver && (
                       <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-2xl bg-primary-main/10">
                         <div className="flex items-center gap-2 rounded-xl bg-surface-deep px-4 py-2.5 text-[0.84rem] font-semibold text-primary-light shadow-lg">
-                          <Upload size={16} /> {t('Thả file vào đây để thêm vào hàng chờ', 'Drop files here to add them to the queue')}
+                          <Upload size={16} /> {t('Thả file hoặc thư mục vào đây để thêm vào hàng chờ', 'Drop files or folders here to add them to the queue')}
                         </div>
                       </div>
                     )}
@@ -5370,6 +5434,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                       onChange={onPickFiles}
                     />
                     <input
+                      ref={(el) => {
+                        folderInput.current = el;
+                        // React chưa có kiểu cho thuộc tính này — gắn tay
+                        el?.setAttribute('webkitdirectory', '');
+                      }}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={onPickFolder}
+                    />
+                    <input
                       ref={csvInput}
                       type="file"
                       accept=".csv,text/csv,text/comma-separated-values,text/plain"
@@ -5560,11 +5635,11 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate text-[0.78rem] text-text-light">
-                                    {pendingName(p)}
+                                    {p.kind === 'file' ? p.file.name : pendingName(p)}
                                   </div>
                                   <div className="mono truncate text-[0.66rem] text-text-dark">
                                     {p.kind === 'file'
-                                      ? `${V.formatBytes(p.file.size)} · ${kindLabel(p.file.name, p.file.type)}`
+                                      ? `${p.dir ? `${p.dir}/ · ` : ''}${V.formatBytes(p.file.size)} · ${kindLabel(p.file.name, p.file.type)}`
                                       : p.kind === 'cred'
                                         ? `${t('tài khoản', 'account')} · ${p.user || t('chưa có tên đăng nhập', 'no login yet')}${p.totp ? ` · ${t('có mã 2 lớp', '2FA')}` : ''}`
                                         : `${t('ghi chú', 'note')} · ${p.body.length} ${t('ký tự', 'characters')}`}
@@ -5997,6 +6072,17 @@ export default function AppProto({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
                               <FolderPlus size={18} /> {t('Thư mục mới', 'New folder')}
                             </button>
                           </div>
+                          {folderPickOk && (
+                            <button
+                              onClick={() => {
+                                setAddSheet(false);
+                                folderInput.current?.click();
+                              }}
+                              className="kk-sheet-btn mt-2.5 w-full"
+                            >
+                              <FolderUp size={18} /> {t('Tải cả thư mục', 'Upload a whole folder')}
+                            </button>
+                          )}
                           <button
                             onClick={() => {
                               setAddSheet(false);
